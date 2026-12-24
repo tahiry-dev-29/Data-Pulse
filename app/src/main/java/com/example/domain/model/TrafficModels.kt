@@ -132,18 +132,19 @@ data class UserSettings(
     val historyRange: HistoryRange = HistoryRange.DAYS_30,
     val sessionResetPolicy: SessionResetPolicy = SessionResetPolicy.NETWORK_CHANGE,
     val refreshIntervalMs: Long = DEFAULT_REFRESH_INTERVAL_MS,
+    val hotspotNotificationDisplay: HotspotNotificationDisplay = HotspotNotificationDisplay.TODAY_TOTAL,
     val totalPlaytimeMs: Long = 0L
 ) {
     val monthlyLimitBytes: Long get() = monthlyLimitMb.coerceAtLeast(0L) * 1024L * 1024L
 
     companion object {
         const val MIN_ICON_SCALE_PERCENT = 40
-        const val MAX_ICON_SCALE_PERCENT = 200
-        const val DEFAULT_ICON_SCALE_PERCENT = 80
+        const val MAX_ICON_SCALE_PERCENT = 120
+        const val DEFAULT_ICON_SCALE_PERCENT = 100
         const val ICON_SCALE_STEP_PERCENT = 5
         const val MIN_REFRESH_INTERVAL_MS = 1_000L
         const val MAX_REFRESH_INTERVAL_MS = 5_000L
-        const val DEFAULT_REFRESH_INTERVAL_MS = 2_000L
+        const val DEFAULT_REFRESH_INTERVAL_MS = 1_000L
         val REFRESH_INTERVAL_OPTIONS_MS = listOf(1_000L, 2_000L, 3_000L, 5_000L)
     }
 }
@@ -159,11 +160,14 @@ data class LiveMonitorState(
     val hasUsageAccessPermission: Boolean = false,
     val hotspotDownBytesPerSec: Long = 0L,
     val hotspotUpBytesPerSec: Long = 0L,
+    val hotspotSessionBytes: Long = 0L,
+    val hotspotConnectedClients: Int? = null,
     val session: SessionStats = SessionStats(),
     val pendingFlush: DailyTraffic = DailyTraffic(epochDay = 0L),
     val speedHistory: List<Long> = emptyList()
 ) {
     val totalSpeedBps: Long get() = downBytesPerSec + upBytesPerSec
     val hotspotTotalSpeedBps: Long get() = hotspotDownBytesPerSec + hotspotUpBytesPerSec
+    val isWifiConnected: Boolean get() = networkKind == NetworkKind.WIFI
 }
 

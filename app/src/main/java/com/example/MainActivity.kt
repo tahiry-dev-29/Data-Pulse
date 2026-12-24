@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
                 ) { granted ->
                     notifGranted = granted
                     if (granted) {
-                        SpeedMonitorService.start(this)
+                        SpeedMonitorService.start(this, fromUi = true)
                     }
                 }
 
@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity() {
                                 onTogglePause = {
                                     SpeedMonitorService.sendAction(this, SpeedMonitorService.ACTION_TOGGLE_PAUSE)
                                 },
-                                onStartService = { SpeedMonitorService.start(this) },
+                                onStartService = { SpeedMonitorService.start(this, fromUi = true) },
                                 onOpenSettings = { currentScreen = AppScreen.SETTINGS },
                                 onClearSession = {
                                     SpeedMonitorService.sendAction(this, SpeedMonitorService.ACTION_CLEAR_SESSION)
@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity() {
                                 onHideLockscreenChange = settingsVm::setHideLockscreen,
                                 onOnlyConnectedChange = settingsVm::setShowOnlyWhenConnected,
                                 onTapActionChange = settingsVm::setTapAction,
+                                onHotspotDisplayChange = settingsVm::setHotspotNotificationDisplay,
                                 onSessionResetPolicyChange = settingsVm::setSessionResetPolicy,
                                 onRefreshIntervalChange = settingsVm::setRefreshIntervalMs,
                                 onAutoBootChange = settingsVm::setAutoStartOnBoot,
@@ -219,7 +220,7 @@ class MainActivity : ComponentActivity() {
         if (hasNotificationPermission()) {
             window.decorView.post {
                 if (!isFinishing && !isDestroyed) {
-                    SpeedMonitorService.start(this)
+                    SpeedMonitorService.start(this, fromUi = true)
                 }
             }
         }

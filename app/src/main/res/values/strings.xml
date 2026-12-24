@@ -78,6 +78,13 @@
     <string name="tap_open_app">Open app</string>
     <string name="tap_quick_dialog">Quick summary</string>
     <string name="tap_toggle_pause">Pause / Resume</string>
+    <string name="settings_hotspot_display">Hotspot display</string>
+    <string name="hotspot_display_today">Today\'s total</string>
+    <string name="hotspot_display_today_desc">Cumulative Hotspot volume recorded today</string>
+    <string name="hotspot_display_session">Active session</string>
+    <string name="hotspot_display_session_desc">Volume consumed since Hotspot turned on</string>
+    <string name="hotspot_display_speed">Live speed</string>
+    <string name="hotspot_display_speed_desc">Real-time Hotspot throughput (data/s)</string>
 
     <string name="settings_section_advanced">System</string>
     <string name="settings_auto_boot">Start on boot</string>

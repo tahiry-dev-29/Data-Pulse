@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.DataDisplayUnit
 import com.example.domain.model.HistoryRange
+import com.example.domain.model.HotspotNotificationDisplay
 import com.example.domain.model.NotificationTapAction
 import com.example.domain.model.SessionResetPolicy
 import com.example.domain.model.SpeedUnit
@@ -37,7 +38,7 @@ class SettingsRepositoryImpl(
             val updated = transform(mutable.toUserSettings())
             mutable[KEY_SPEED_UNIT] = updated.speedUnit.name
             mutable[KEY_DATA_DISPLAY_UNIT] = updated.dataDisplayUnit.name
-            mutable[KEY_NOTIF_ICON_SCALE_V2_PCT] = updated.notificationIconScalePercent.coerceIn(
+            mutable[KEY_NOTIF_ICON_SCALE_V3_PCT] = updated.notificationIconScalePercent.coerceIn(
                 UserSettings.MIN_ICON_SCALE_PERCENT,
                 UserSettings.MAX_ICON_SCALE_PERCENT
             )
@@ -54,6 +55,7 @@ class SettingsRepositoryImpl(
                 UserSettings.MIN_REFRESH_INTERVAL_MS,
                 UserSettings.MAX_REFRESH_INTERVAL_MS
             )
+            mutable[KEY_HOTSPOT_NOTIF_DISPLAY] = updated.hotspotNotificationDisplay.name
         }
     }
 
@@ -66,12 +68,13 @@ class SettingsRepositoryImpl(
     }
 
     private fun Preferences.toUserSettings(): UserSettings {
-        val migratedScale = this[KEY_NOTIF_ICON_SCALE_V2_PCT]
-            ?: this[KEY_NOTIF_ICON_SCALE_PCT]?.let { oldPct ->
-                // Previous 200% equals new 80% baseline
-                ((oldPct.toFloat() / 200f) * 80f).toInt().coerceIn(
+        val migratedScale = this[KEY_NOTIF_ICON_SCALE_V3_PCT]
+            ?: this[KEY_NOTIF_ICON_SCALE_V2_PCT]?.let { oldV2 ->
+                // Old 200% corresponds to new 100% standard status-bar size.
+                if (oldV2 == 80 || oldV2 >= 180) UserSettings.DEFAULT_ICON_SCALE_PERCENT
+                else ((oldV2.toFloat() / 200f) * 100f).toInt().coerceIn(
                     UserSettings.MIN_ICON_SCALE_PERCENT,
-                    UserSettings.DEFAULT_ICON_SCALE_PERCENT
+                    UserSettings.MAX_ICON_SCALE_PERCENT
                 )
             }
             ?: UserSettings.DEFAULT_ICON_SCALE_PERCENT
@@ -105,6 +108,11 @@ class SettingsRepositoryImpl(
             }.getOrDefault(SessionResetPolicy.NETWORK_CHANGE),
             refreshIntervalMs = (this[KEY_REFRESH_INTERVAL_MS] ?: UserSettings.DEFAULT_REFRESH_INTERVAL_MS)
                 .coerceIn(UserSettings.MIN_REFRESH_INTERVAL_MS, UserSettings.MAX_REFRESH_INTERVAL_MS),
+            hotspotNotificationDisplay = runCatching {
+                HotspotNotificationDisplay.valueOf(
+                    this[KEY_HOTSPOT_NOTIF_DISPLAY] ?: HotspotNotificationDisplay.TODAY_TOTAL.name
+                )
+            }.getOrDefault(HotspotNotificationDisplay.TODAY_TOTAL),
             totalPlaytimeMs = (this[KEY_TOTAL_PLAYTIME_MS] ?: 0L).coerceAtLeast(0L)
         )
     }
@@ -112,8 +120,8 @@ class SettingsRepositoryImpl(
     companion object {
         private val KEY_SPEED_UNIT = stringPreferencesKey("speed_unit")
         private val KEY_DATA_DISPLAY_UNIT = stringPreferencesKey("data_display_unit")
-        private val KEY_NOTIF_ICON_SCALE_PCT = intPreferencesKey("notif_icon_scale_pct")
         private val KEY_NOTIF_ICON_SCALE_V2_PCT = intPreferencesKey("notif_icon_scale_v2_pct")
+        private val KEY_NOTIF_ICON_SCALE_V3_PCT = intPreferencesKey("notif_icon_scale_v3_pct")
         private val KEY_MONTHLY_LIMIT_MB = longPreferencesKey("monthly_limit_mb")
         private val KEY_STARTING_HOUR = intPreferencesKey("starting_hour")
         private val KEY_HIDE_LOCKSCREEN = booleanPreferencesKey("hide_lockscreen")
@@ -124,6 +132,7 @@ class SettingsRepositoryImpl(
         private val KEY_HISTORY_RANGE = stringPreferencesKey("history_range")
         private val KEY_SESSION_RESET_POLICY = stringPreferencesKey("session_reset_policy")
         private val KEY_REFRESH_INTERVAL_MS = longPreferencesKey("refresh_interval_ms")
+        private val KEY_HOTSPOT_NOTIF_DISPLAY = stringPreferencesKey("hotspot_notif_display")
         private val KEY_TOTAL_PLAYTIME_MS = longPreferencesKey("total_playtime_ms")
     }
 }

@@ -20,6 +20,7 @@ class TrafficStatsProvider(
         appContext.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
     private val tetheringQueryStartMs: Long =
         (System.currentTimeMillis() - ONE_DAY_MS).coerceAtLeast(0L)
+    private var hadHotspotEnabled: Boolean = false
 
     override fun readCounters(): TrafficCounters? {
         val totalRx = TrafficStats.getTotalRxBytes()
@@ -30,9 +31,11 @@ class TrafficStatsProvider(
         val mobileRx = TrafficStats.getMobileRxBytes().coerceAtLeast(0L)
         val mobileTx = TrafficStats.getMobileTxBytes().coerceAtLeast(0L)
 
-        val hasUsageAccess = hotspotInspector.hasUsageAccessPermission()
-        val tethering = if (hasUsageAccess) readTetheringTotals() else null
         val hotspotEnabled = hotspotInspector.isHotspotEnabled()
+        val shouldQueryTethering = hotspotEnabled || hadHotspotEnabled
+        val hasUsageAccess = shouldQueryTethering && hotspotInspector.hasUsageAccessPermission()
+        val tethering = if (hasUsageAccess) readTetheringTotals() else null
+        hadHotspotEnabled = hotspotEnabled
 
         return TrafficCounters(
             totalRxBytes = totalRx,

@@ -32,12 +32,16 @@ interface TrafficStatsSource {
 
 data class HotspotInspectionSnapshot(
     val isHotspotActive: Boolean = false,
-    val hasUsageAccessPermission: Boolean = false
+    val hasUsageAccessPermission: Boolean = false,
+    val connectedClientCount: Int? = null
 )
 
 interface HotspotInspector {
     fun hasUsageAccessPermission(): Boolean
     fun isHotspotEnabled(): Boolean
     fun inspect(activeTrafficDetected: Boolean = false): HotspotInspectionSnapshot
+    fun startObservingClients() {}
+    fun stopObservingClients() {}
+    fun setStateChangedListener(listener: (() -> Unit)?) {}
 }
 

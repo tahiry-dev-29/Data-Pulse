@@ -41,3 +41,10 @@ enum class SessionResetPolicy {
     WIFI_MOBILE_SWITCH,
     MANUAL_ONLY
 }
+
+enum class HotspotNotificationDisplay {
+    TODAY_TOTAL,
+    SESSION_TOTAL,
+    LIVE_SPEED
+}
+

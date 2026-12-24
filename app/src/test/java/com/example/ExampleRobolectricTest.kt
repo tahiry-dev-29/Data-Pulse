@@ -137,14 +137,81 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val settingsRepo = com.example.data.prefs.SettingsRepositoryImpl(context)
 
-        assertEquals(2_000L, settingsRepo.settings.first().refreshIntervalMs)
+        assertEquals(1_000L, settingsRepo.settings.first().refreshIntervalMs)
         settingsRepo.updateSettings { it.copy(refreshIntervalMs = 5_000L) }
         assertEquals(5_000L, settingsRepo.settings.first().refreshIntervalMs)
 
         val renderer = com.example.core.notification.SpeedIconRenderer(sizePx = 128)
-        val icon = renderer.render(valueText = "999", unitText = "KB/s", scalePercent = 200)
+        val icon = renderer.render(valueText = "0", unitText = "KB/s", scalePercent = 120)
         val bmp = icon.loadDrawable(context)
         assertTrue(bmp != null)
         renderer.release()
+
+        assertEquals(100, settingsRepo.settings.first().notificationIconScalePercent)
+        settingsRepo.updateSettings { it.copy(notificationIconScalePercent = 200) }
+        assertEquals(120, settingsRepo.settings.first().notificationIconScalePercent)
+    }
+
+    @Test
+    fun hotspotNotificationDisplay_persistsAndInvalidatesDiffKey() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val settingsRepo = com.example.data.prefs.SettingsRepositoryImpl(context)
+
+        assertEquals(
+            com.example.domain.model.HotspotNotificationDisplay.TODAY_TOTAL,
+            settingsRepo.settings.first().hotspotNotificationDisplay
+        )
+
+        settingsRepo.updateSettings {
+            it.copy(hotspotNotificationDisplay = com.example.domain.model.HotspotNotificationDisplay.LIVE_SPEED)
+        }
+        val updated = settingsRepo.settings.first()
+        assertEquals(
+            com.example.domain.model.HotspotNotificationDisplay.LIVE_SPEED,
+            updated.hotspotNotificationDisplay
+        )
+
+        val live = com.example.domain.model.LiveMonitorState(
+            networkKind = NetworkKind.MOBILE,
+            isHotspotActive = true,
+            hotspotSessionBytes = 1024L,
+            hotspotDownBytesPerSec = 512L,
+            hotspotConnectedClients = 1
+        )
+        val keyToday = com.example.core.notification.DataPulseNotificationBuilder.buildDiffKey(
+            live = live,
+            todayMobileBytes = 100L,
+            todayWifiBytes = 200L,
+            todayHotspotBytes = 300L,
+            settings = updated.copy(hotspotNotificationDisplay = com.example.domain.model.HotspotNotificationDisplay.TODAY_TOTAL)
+        )
+        val keySpeed = com.example.core.notification.DataPulseNotificationBuilder.buildDiffKey(
+            live = live,
+            todayMobileBytes = 100L,
+            todayWifiBytes = 200L,
+            todayHotspotBytes = 300L,
+            settings = updated
+        )
+        val keyTwoClients = com.example.core.notification.DataPulseNotificationBuilder.buildDiffKey(
+            live = live.copy(hotspotConnectedClients = 2),
+            todayMobileBytes = 100L,
+            todayWifiBytes = 200L,
+            todayHotspotBytes = 300L,
+            settings = updated
+        )
+        assertTrue(keyToday != keySpeed)
+        assertTrue(keySpeed != keyTwoClients)
+        assertTrue(com.example.data.network.HotspotMonitor.isSoftApInterfaceName("swlan0"))
+        assertTrue(com.example.data.network.HotspotMonitor.isSoftApInterfaceName("ap0"))
+        assertEquals(false, com.example.data.network.HotspotMonitor.isSoftApInterfaceName("wlan0"))
+
+        val arpLines = sequenceOf(
+            "IP address       HW type     Flags       HW address            Mask     Device",
+            "192.168.43.10    0x1         0x2         aa:bb:cc:dd:ee:01     *        ap0",
+            "192.168.43.11    0x1         0x0         00:00:00:00:00:00     *        ap0",
+            "192.168.43.12    0x1         0x2         aa:bb:cc:dd:ee:02     *        swlan0",
+            "192.168.1.1      0x1         0x2         11:22:33:44:55:66     *        wlan0"
+        )
+        assertEquals(2, com.example.data.network.HotspotMonitor.parseArpClientCount(arpLines))
     }
 }

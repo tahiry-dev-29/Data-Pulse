@@ -22,8 +22,8 @@ import com.example.domain.model.UserSettings
 import kotlin.math.roundToInt
 
 /**
- * Clean range slider (40% to 200%, step 5%, 80% = previous 200% scale) for the real status-bar icon.
- * No fake preview badge: every change applies automatically in real time on the live notification.
+ * Range slider (40% to 120%, step 5%, 100% = default status-bar font size) for the live status-bar icon.
+ * Tick labels align evenly with the exact proportional slider track positions.
  */
 @Composable
 fun SettingsIconSizeSliderRow(
@@ -117,24 +117,20 @@ fun SettingsIconSizeSliderRow(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "${UserSettings.MIN_ICON_SCALE_PERCENT}%",
-                style = accents.mono.monoXs,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "${UserSettings.DEFAULT_ICON_SCALE_PERCENT}%",
-                style = accents.mono.monoXs,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "${UserSettings.MAX_ICON_SCALE_PERCENT}%",
-                style = accents.mono.monoXs,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            listOf(40, 60, 80, 100, 120).forEach { tick ->
+                val isDefault = tick == UserSettings.DEFAULT_ICON_SCALE_PERCENT
+                Text(
+                    text = "$tick%",
+                    style = accents.mono.monoXs,
+                    color = if (isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

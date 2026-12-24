@@ -45,7 +45,7 @@ class NetworkCallbackMonitor(context: Context) {
         }
 
         override fun onLost(network: Network) {
-            refreshCurrentNetwork()
+            refreshCurrentNetwork(lostNetwork = network)
         }
 
         override fun onUnavailable() {
@@ -68,24 +68,65 @@ class NetworkCallbackMonitor(context: Context) {
         registered = false
     }
 
-    fun refreshCurrentNetwork() {
+    fun refreshCurrentNetwork(lostNetwork: Network? = null, ignoreWifi: Boolean = false) {
         val active = connectivityManager.activeNetwork
-        val caps = active?.let { connectivityManager.getNetworkCapabilities(it) }
-        _networkState.value = if (active != null && caps != null) mapCapabilities(active, caps) else ActiveNetworkInfo()
+        if (active == null || active == lostNetwork) {
+            _networkState.value = if (ignoreWifi) {
+                ActiveNetworkInfo(kind = findUnderlyingTransportKind(lostNetwork = lostNetwork, ignoreWifi = true))
+            } else {
+                ActiveNetworkInfo()
+            }
+            return
+        }
+        val caps = connectivityManager.getNetworkCapabilities(active)
+        if (caps == null) {
+            _networkState.value = ActiveNetworkInfo()
+            return
+        }
+        val info = mapCapabilities(active, caps, lostNetwork = lostNetwork, ignoreWifi = ignoreWifi)
+        _networkState.value = info
     }
 
-    private fun mapCapabilities(network: Network, caps: NetworkCapabilities): ActiveNetworkInfo {
-        val kind = when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkKind.WIFI
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkKind.MOBILE
-            else -> NetworkKind.NONE
+    private fun mapCapabilities(
+        network: Network,
+        caps: NetworkCapabilities,
+        lostNetwork: Network? = null,
+        ignoreWifi: Boolean = false
+    ): ActiveNetworkInfo {
+        val isVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        var kind = resolveTransportKind(caps, ignoreWifi = ignoreWifi)
+        if (kind == NetworkKind.NONE && (isVpn || ignoreWifi)) {
+            kind = findUnderlyingTransportKind(lostNetwork = lostNetwork, ignoreWifi = ignoreWifi)
         }
         val ssid = if (kind == NetworkKind.WIFI) extractSsid(caps) else null
         val networkId = if (kind != NetworkKind.NONE) network.networkHandle.toString() else null
-        val isVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         return ActiveNetworkInfo(kind = kind, ssid = ssid, networkId = networkId, isVpnActive = isVpn)
     }
+
+    private fun resolveTransportKind(caps: NetworkCapabilities, ignoreWifi: Boolean = false): NetworkKind {
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return NetworkKind.NONE
+        return when {
+            !ignoreWifi && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) -> NetworkKind.WIFI
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkKind.MOBILE
+            else -> NetworkKind.NONE
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun findUnderlyingTransportKind(
+        lostNetwork: Network? = null,
+        ignoreWifi: Boolean = false
+    ): NetworkKind = runCatching {
+        for (net in connectivityManager.allNetworks) {
+            if (net == lostNetwork) continue
+            val netCaps = connectivityManager.getNetworkCapabilities(net) ?: continue
+            if (netCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+            val resolved = resolveTransportKind(netCaps, ignoreWifi = ignoreWifi)
+            if (resolved != NetworkKind.NONE) return@runCatching resolved
+        }
+        NetworkKind.NONE
+    }.getOrDefault(NetworkKind.NONE)
 
     @Suppress("DEPRECATION")
     private fun extractSsid(caps: NetworkCapabilities): String? {

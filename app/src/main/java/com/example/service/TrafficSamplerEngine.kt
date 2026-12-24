@@ -14,24 +14,53 @@ class TrafficSamplerEngine(
     private val container: AppContainer
 ) {
     private val flushMutex = Mutex()
+    private val counterLock = Any()
     private var lastCounters: TrafficCounters? = null
     private var pendingBytesSinceFlush: Long = 0L
     private var lastFlushElapsedMs: Long = container.clock.elapsedRealtimeMillis()
-    private var lastHotspotTrafficElapsedMs: Long = 0L
 
     fun primeBaseline() {
-        lastCounters = container.trafficStatsSource.readCounters()
+        val baseline = container.trafficStatsSource.readCounters()
+        synchronized(counterLock) { lastCounters = baseline }
+    }
+
+    fun applyHotspotBroadcastState(explicitActive: Boolean?) {
+        val snapshot = container.hotspotInspector.inspect(activeTrafficDetected = false)
+        val isActive = explicitActive ?: snapshot.isHotspotActive
+        container.monitorCoordinator.update { state ->
+            state.copy(
+                isHotspotActive = isActive,
+                hasUsageAccessPermission = snapshot.hasUsageAccessPermission,
+                hotspotDownBytesPerSec = if (isActive) state.hotspotDownBytesPerSec else 0L,
+                hotspotUpBytesPerSec = if (isActive) state.hotspotUpBytesPerSec else 0L,
+                hotspotSessionBytes = if (isActive) state.hotspotSessionBytes else 0L,
+                hotspotConnectedClients = if (isActive) snapshot.connectedClientCount else null
+            )
+        }
     }
 
     fun refreshHotspotSnapshot() {
-        val nowElapsed = container.clock.elapsedRealtimeMillis()
-        val recentTraffic = lastHotspotTrafficElapsedMs > 0L &&
-            (nowElapsed - lastHotspotTrafficElapsedMs) <= HOTSPOT_HOLD_WINDOW_MS
-        val snapshot = container.hotspotInspector.inspect(activeTrafficDetected = recentTraffic)
-        container.monitorCoordinator.update {
-            it.copy(
+        val snapshot = container.hotspotInspector.inspect(activeTrafficDetected = false)
+        container.monitorCoordinator.update { state ->
+            state.copy(
                 isHotspotActive = snapshot.isHotspotActive,
-                hasUsageAccessPermission = snapshot.hasUsageAccessPermission
+                hasUsageAccessPermission = snapshot.hasUsageAccessPermission,
+                hotspotDownBytesPerSec = if (snapshot.isHotspotActive) state.hotspotDownBytesPerSec else 0L,
+                hotspotUpBytesPerSec = if (snapshot.isHotspotActive) state.hotspotUpBytesPerSec else 0L,
+                hotspotSessionBytes = if (snapshot.isHotspotActive) state.hotspotSessionBytes else 0L,
+                hotspotConnectedClients = if (snapshot.isHotspotActive) snapshot.connectedClientCount else null
+            )
+        }
+    }
+
+    fun resetLiveSpeedsForTransition() {
+        primeBaseline()
+        container.monitorCoordinator.update { state ->
+            state.copy(
+                downBytesPerSec = 0L,
+                upBytesPerSec = 0L,
+                hotspotDownBytesPerSec = if (state.isHotspotActive) state.hotspotDownBytesPerSec else 0L,
+                hotspotUpBytesPerSec = if (state.isHotspotActive) state.hotspotUpBytesPerSec else 0L
             )
         }
     }
@@ -42,22 +71,35 @@ class TrafficSamplerEngine(
         isVpnActive: Boolean = false
     ) {
         val current = container.trafficStatsSource.readCounters() ?: return
-        val delta = container.calculateSpeedUseCase.calculate(
-            previous = lastCounters,
-            current = current,
-            activeNetwork = activeNetwork,
-            isVpnActive = isVpnActive
-        )
-        lastCounters = current
+        val delta = synchronized(counterLock) {
+            val prev = lastCounters
+            if (prev == null) {
+                lastCounters = current
+                return
+            }
+            val elapsedMs = current.elapsedRealtimeMs - prev.elapsedRealtimeMs
+            if (elapsedMs < 0L) {
+                lastCounters = current
+                return
+            }
+            // Ignore degenerate sub-150ms windows so transition restarts never emit 0 or false spikes.
+            if (elapsedMs < MIN_SAMPLE_WINDOW_MS) {
+                return
+            }
+            val computed = container.calculateSpeedUseCase.calculate(
+                previous = prev,
+                current = current,
+                activeNetwork = activeNetwork,
+                isVpnActive = isVpnActive
+            )
+            lastCounters = current
+            computed
+        }
 
         val nowElapsed = container.clock.elapsedRealtimeMillis()
-        if (delta.hotspotDeltaBytes > 0L) {
-            lastHotspotTrafficElapsedMs = nowElapsed
-        }
-        val recentTraffic = lastHotspotTrafficElapsedMs > 0L &&
-            (nowElapsed - lastHotspotTrafficElapsedMs) <= HOTSPOT_HOLD_WINDOW_MS
+        // Instant state: reflect current OS hotspot state immediately without a 30s hold window.
         val hotspotSnapshot = container.hotspotInspector.inspect(
-            activeTrafficDetected = current.isHotspotActive || recentTraffic
+            activeTrafficDetected = current.isHotspotActive
         )
 
         val logicalDay = currentLogicalDay(startingHourOfDay)
@@ -98,15 +140,24 @@ class TrafficSamplerEngine(
                 hotspotBytes = state.session.hotspotBytes + delta.hotspotDeltaBytes
             )
 
+            val hotspotActiveNow = hotspotSnapshot.isHotspotActive
+            val updatedHotspotSessionBytes = when {
+                !hotspotActiveNow -> 0L
+                !state.isHotspotActive -> delta.hotspotDeltaBytes
+                else -> state.hotspotSessionBytes + delta.hotspotDeltaBytes
+            }
+
             val history = (state.speedHistory + delta.totalSpeedBps).takeLast(MAX_HISTORY_POINTS)
 
             state.copy(
                 downBytesPerSec = delta.downBytesPerSec,
                 upBytesPerSec = delta.upBytesPerSec,
-                isHotspotActive = hotspotSnapshot.isHotspotActive,
+                isHotspotActive = hotspotActiveNow,
                 hasUsageAccessPermission = hotspotSnapshot.hasUsageAccessPermission,
-                hotspotDownBytesPerSec = delta.hotspotDownBytesPerSec,
-                hotspotUpBytesPerSec = delta.hotspotUpBytesPerSec,
+                hotspotDownBytesPerSec = if (hotspotActiveNow) delta.hotspotDownBytesPerSec else 0L,
+                hotspotUpBytesPerSec = if (hotspotActiveNow) delta.hotspotUpBytesPerSec else 0L,
+                hotspotSessionBytes = updatedHotspotSessionBytes,
+                hotspotConnectedClients = if (hotspotActiveNow) hotspotSnapshot.connectedClientCount else null,
                 session = updatedSession,
                 pendingFlush = updatedPending,
                 speedHistory = history
@@ -160,6 +211,9 @@ class TrafficSamplerEngine(
         if (clearSession) {
             container.monitorCoordinator.resetSession(container.clock.currentTimeMillis(), activeNetwork)
         }
+        if (clearHotspot) {
+            container.monitorCoordinator.update { it.copy(hotspotSessionBytes = 0L) }
+        }
         if (clearMobile && clearWifi && clearHotspot) {
             primeBaseline()
         }
@@ -170,7 +224,7 @@ class TrafficSamplerEngine(
 
     companion object {
         private const val FLUSH_INTERVAL_MS = 60_000L
-        private const val HOTSPOT_HOLD_WINDOW_MS = 30_000L
+        private const val MIN_SAMPLE_WINDOW_MS = 150L
         private const val MAX_HISTORY_POINTS = 32
     }
 }

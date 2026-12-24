@@ -46,8 +46,8 @@
 
         <ImageView
             android:id="@+id/notif_session_icon"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
             android:layout_marginEnd="3dp"
             android:contentDescription="@string/card_session"
             android:src="@drawable/ic_notif_session" />
@@ -61,13 +61,13 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/notif_text_secondary"
-            android:textSize="13.5sp" />
+            android:textSize="13sp" />
 
         <ImageView
             android:id="@+id/notif_mobile_icon"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_marginStart="12dp"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:layout_marginStart="9dp"
             android:layout_marginEnd="3dp"
             android:contentDescription="@string/network_mobile"
             android:src="@drawable/ic_notif_mobile" />
@@ -81,13 +81,13 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/notif_text_secondary"
-            android:textSize="13.5sp" />
+            android:textSize="13sp" />
 
         <ImageView
             android:id="@+id/notif_wifi_icon"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:layout_marginStart="12dp"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:layout_marginStart="9dp"
             android:layout_marginEnd="3dp"
             android:contentDescription="@string/network_wifi"
             android:src="@drawable/ic_notif_wifi" />
@@ -101,7 +101,29 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/notif_text_secondary"
-            android:textSize="13.5sp" />
+            android:textSize="13sp" />
+
+        <ImageView
+            android:id="@+id/notif_hotspot_icon"
+            android:layout_width="15dp"
+            android:layout_height="15dp"
+            android:layout_marginStart="9dp"
+            android:layout_marginEnd="3dp"
+            android:contentDescription="@string/network_hotspot"
+            android:src="@drawable/ic_notif_hotspot"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/notif_hotspot_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/notif_text_secondary"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
     </LinearLayout>
 

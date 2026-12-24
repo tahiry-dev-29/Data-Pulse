@@ -1,18 +1,20 @@
 package com.example.feature.settings
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -27,12 +29,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
+import com.example.core.designsystem.LocalDataPulseAccents
+import com.example.domain.model.HotspotNotificationDisplay
 import com.example.domain.model.NotificationTapAction
 import com.example.domain.model.SessionResetPolicy
 import java.util.Locale
@@ -121,33 +127,47 @@ fun StartingHourDialog(
     onDismiss: () -> Unit,
     onSave: (Int) -> Unit
 ) {
+    val accents = LocalDataPulseAccents.current
     var selectedHour by remember { mutableIntStateOf(currentHour) }
+    val shape = RoundedCornerShape(12.dp)
     SettingsDialogCard(
         title = stringResource(R.string.settings_starting_hour),
         onDismiss = onDismiss,
         confirmButton = {
-            Button(
-                onClick = { onSave(selectedHour) },
-                shape = RoundedCornerShape(12.dp)
-            ) {
+            Button(onClick = { onSave(selectedHour) }, shape = shape) {
                 Text(stringResource(R.string.settings_save), style = MaterialTheme.typography.labelLarge)
             }
         }
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow, shape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            listOf(0, 4, 6, 12).forEach { hour ->
-                FilterChip(
-                    selected = selectedHour == hour,
-                    onClick = { selectedHour = hour },
-                    label = { Text(String.format(Locale.US, "%02d:00", hour)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+            listOf(0, 6, 12).forEach { hour ->
+                val selected = selectedHour == hour
+                val label = String.format(Locale.US, "%02d:00", hour)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .clickable { selectedHour = hour }
+                        .testTag(String.format(Locale.US, "starting_hour_%02d", hour)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = accents.mono.monoSm,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
-                )
+                }
             }
         }
     }
@@ -272,6 +292,38 @@ fun SessionResetPolicyDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HotspotDisplayDialog(
+    currentDisplay: HotspotNotificationDisplay,
+    onDismiss: () -> Unit,
+    onSelect: (HotspotNotificationDisplay) -> Unit
+) {
+    SettingsDialogCard(title = stringResource(R.string.settings_hotspot_display), onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(
+                Triple(HotspotNotificationDisplay.TODAY_TOTAL, R.string.hotspot_display_today, R.string.hotspot_display_today_desc),
+                Triple(HotspotNotificationDisplay.SESSION_TOTAL, R.string.hotspot_display_session, R.string.hotspot_display_session_desc),
+                Triple(HotspotNotificationDisplay.LIVE_SPEED, R.string.hotspot_display_speed, R.string.hotspot_display_speed_desc)
+            ).forEach { (option, titleRes, descRes) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(option) }
+                        .padding(vertical = 6.dp)
+                        .testTag("hotspot_display_option_${option.name.lowercase(Locale.US)}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = currentDisplay == option, onClick = { onSelect(option) })
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(titleRes), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                        Text(stringResource(descRes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

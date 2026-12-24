@@ -1,20 +1,11 @@
 package com.example.service
 
-import android.app.Notification
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.IBinder
 import androidx.core.content.ContextCompat
 import com.example.DataPulseApp
-import com.example.MainActivity
-import com.example.core.notification.DataPulseNotificationBuilder
 import com.example.data.network.NetworkCallbackMonitor
 import com.example.domain.model.DailyTraffic
 import com.example.domain.model.MonitorStatus
@@ -22,7 +13,6 @@ import com.example.domain.model.NetworkKind
 import com.example.domain.model.SessionStats
 import com.example.domain.model.UserSettings
 import com.example.domain.usecase.NetworkConnectionSnapshot
-import com.example.feature.dialog.QuickStatsActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,97 +28,116 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Minimal battery-optimized foreground service orchestrating connectivity, screen-state,
- * [TrafficSamplerEngine], and persistent notifications.
+ * [TrafficSamplerEngine], and [ServiceNotificationController].
  */
 class SpeedMonitorService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val isStopping = AtomicBoolean(false)
 
-    private lateinit var notificationBuilder: DataPulseNotificationBuilder
-    private lateinit var notificationManager: NotificationManager
+    private lateinit var notificationController: ServiceNotificationController
     private lateinit var networkMonitor: NetworkCallbackMonitor
     private lateinit var sampler: TrafficSamplerEngine
+    private lateinit var systemEventsReceiver: SystemEventsReceiver
 
     private var pollingJob: Job? = null
     private var activePollIntervalMs: Long = 0L
-    private var settings: UserSettings = UserSettings()
-    private var cachedPersisted: List<DailyTraffic> = emptyList()
-    private var lastNotificationKey: String? = null
-    private var screenOn: Boolean = true
-    private var currentActiveNetwork: NetworkKind = NetworkKind.NONE
-    private var currentIsVpnActive: Boolean = false
+    @Volatile private var settings: UserSettings = UserSettings()
+    @Volatile private var settingsLoaded: Boolean = false
+    @Volatile private var cachedPersisted: List<DailyTraffic> = emptyList()
+    @Volatile private var screenOn: Boolean = true
+    @Volatile private var currentActiveNetwork: NetworkKind = NetworkKind.NONE
+    @Volatile private var currentIsVpnActive: Boolean = false
     private var lastActiveSnapshot: NetworkConnectionSnapshot? = null
 
     private val appContainer get() = (application as DataPulseApp).container
 
-    private val screenReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (isStopping.get()) return
-            when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> {
-                    screenOn = false
-                    stopPolling()
-                }
-                Intent.ACTION_SCREEN_ON -> {
-                    screenOn = true
-                    updatePollingState()
-                }
-            }
-        }
-    }
-
     override fun onCreate() {
         super.onCreate()
-        notificationBuilder = DataPulseNotificationBuilder(this)
-        notificationBuilder.ensureChannel()
-        notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        notificationController = ServiceNotificationController(
+            service = this,
+            rollupStatsUseCase = appContainer.rollupStatsUseCase
+        )
         networkMonitor = NetworkCallbackMonitor(this)
         sampler = TrafficSamplerEngine(appContainer)
-
-        registerScreenReceiver()
+        systemEventsReceiver = SystemEventsReceiver(
+            context = this,
+            onScreenChanged = { isOn ->
+                if (!isStopping.get()) {
+                    screenOn = isOn
+                    if (isOn) updatePollingState() else stopPolling()
+                }
+            },
+            onWifiDisabledOrDisabling = { isDisabled ->
+                if (!isStopping.get()) {
+                    if (currentActiveNetwork == NetworkKind.WIFI) {
+                        sampler.resetLiveSpeedsForTransition()
+                        refreshNotification(force = true)
+                    }
+                    networkMonitor.refreshCurrentNetwork(ignoreWifi = isDisabled)
+                }
+            },
+            onHotspotStateChanged = { explicitActive ->
+                if (!isStopping.get()) {
+                    sampler.applyHotspotBroadcastState(explicitActive)
+                    updatePollingState()
+                    refreshNotification(force = true)
+                }
+            }
+        )
+        systemEventsReceiver.register()
+        appContainer.hotspotInspector.setStateChangedListener {
+            if (!isStopping.get()) {
+                sampler.refreshHotspotSnapshot()
+                updatePollingState()
+                refreshNotification(force = true)
+            }
+        }
+        appContainer.hotspotInspector.startObservingClients()
         networkMonitor.start()
-
         appContainer.monitorCoordinator.update {
             it.copy(
                 status = MonitorStatus.RUNNING,
                 session = SessionStats(startedAtMs = appContainer.clock.currentTimeMillis())
             )
         }
-        promoteToForeground()
         observeDependencies()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP_AND_EXIT -> {
-                performStopAndExit()
-                return START_NOT_STICKY
-            }
-            ACTION_TOGGLE_PAUSE -> {
-                val paused = appContainer.monitorCoordinator.state.value.status == MonitorStatus.PAUSED
-                setPaused(!paused)
-            }
+            ACTION_STOP_AND_EXIT -> { performStopAndExit(); return START_NOT_STICKY }
+            ACTION_TOGGLE_PAUSE -> setPaused(appContainer.monitorCoordinator.state.value.status != MonitorStatus.PAUSED)
             ACTION_CLEAR_SESSION -> {
                 appContainer.monitorCoordinator.resetSession(appContainer.clock.currentTimeMillis(), currentActiveNetwork)
-                lastNotificationKey = null
+                notificationController.invalidate()
                 refreshNotification(force = true)
             }
-            ACTION_RESET_STATS -> {
-                serviceScope.launch {
-                    sampler.clearSelectiveStats(
-                        clearSession = intent.getBooleanExtra(EXTRA_CLEAR_SESSION, true),
-                        clearMobile = intent.getBooleanExtra(EXTRA_CLEAR_MOBILE, true),
-                        clearWifi = intent.getBooleanExtra(EXTRA_CLEAR_WIFI, true),
-                        clearHotspot = intent.getBooleanExtra(EXTRA_CLEAR_HOTSPOT, true),
-                        startingHourOfDay = settings.startingHourOfDay,
-                        activeNetwork = currentActiveNetwork
-                    )
-                    lastNotificationKey = null
-                    refreshNotification(force = true)
-                }
+            ACTION_RESET_STATS -> serviceScope.launch {
+                sampler.clearSelectiveStats(
+                    clearSession = intent.getBooleanExtra(EXTRA_CLEAR_SESSION, true),
+                    clearMobile = intent.getBooleanExtra(EXTRA_CLEAR_MOBILE, true),
+                    clearWifi = intent.getBooleanExtra(EXTRA_CLEAR_WIFI, true),
+                    clearHotspot = intent.getBooleanExtra(EXTRA_CLEAR_HOTSPOT, true),
+                    startingHourOfDay = settings.startingHourOfDay,
+                    activeNetwork = currentActiveNetwork
+                )
+                notificationController.invalidate()
+                refreshNotification(force = true)
             }
-            else -> if (!isStopping.get()) setPaused(false)
+            else -> if (!isStopping.get()) {
+                val expectFg = intent?.getBooleanExtra(EXTRA_EXPECT_FOREGROUND, false) == true
+                if (expectFg && !notificationController.isInForeground) {
+                    val live = appContainer.monitorCoordinator.state.value
+                    notificationController.promoteToForeground(
+                        live = live,
+                        records = appContainer.rollupStatsUseCase.mergePending(cachedPersisted, live.pendingFlush),
+                        todayEpochDay = sampler.currentLogicalDay(settings.startingHourOfDay),
+                        settings = settings
+                    )
+                }
+                setPaused(false)
+            }
         }
         return START_STICKY
     }
@@ -137,9 +146,11 @@ class SpeedMonitorService : Service() {
 
     override fun onDestroy() {
         stopPolling()
-        runCatching { unregisterReceiver(screenReceiver) }
+        systemEventsReceiver.unregister()
+        appContainer.hotspotInspector.setStateChangedListener(null)
+        appContainer.hotspotInspector.stopObservingClients()
         networkMonitor.stop()
-        notificationBuilder.release()
+        notificationController.release()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -151,6 +162,7 @@ class SpeedMonitorService : Service() {
                 .distinctUntilChanged()
                 .collect { updated ->
                     settings = updated
+                    settingsLoaded = true
                     updateExcludedFlag()
                     updatePollingState()
                     refreshNotification(force = true)
@@ -165,6 +177,7 @@ class SpeedMonitorService : Service() {
         serviceScope.launch {
             networkMonitor.networkState.collectLatest { info ->
                 if (isStopping.get()) return@collectLatest
+                val networkChanged = info.kind != currentActiveNetwork
                 val snapshot = NetworkConnectionSnapshot(info.kind, info.ssid, info.networkId)
                 val shouldReset = appContainer.sessionResetUseCase.shouldResetSession(
                     settings.sessionResetPolicy, lastActiveSnapshot, snapshot
@@ -176,6 +189,7 @@ class SpeedMonitorService : Service() {
                 if (info.kind != NetworkKind.NONE) lastActiveSnapshot = snapshot
                 currentActiveNetwork = info.kind
                 currentIsVpnActive = info.isVpnActive
+                if (networkChanged) sampler.resetLiveSpeedsForTransition()
                 appContainer.monitorCoordinator.update {
                     val session = if (it.session.networkKind == NetworkKind.NONE && info.kind != NetworkKind.NONE) {
                         it.session.copy(networkKind = info.kind)
@@ -203,7 +217,9 @@ class SpeedMonitorService : Service() {
             it.copy(
                 status = if (paused) MonitorStatus.PAUSED else MonitorStatus.RUNNING,
                 downBytesPerSec = if (paused) 0L else it.downBytesPerSec,
-                upBytesPerSec = if (paused) 0L else it.upBytesPerSec
+                upBytesPerSec = if (paused) 0L else it.upBytesPerSec,
+                hotspotDownBytesPerSec = if (paused) 0L else it.hotspotDownBytesPerSec,
+                hotspotUpBytesPerSec = if (paused) 0L else it.hotspotUpBytesPerSec
             )
         }
         if (paused) serviceScope.launch { sampler.flushPendingToDb(settings.startingHourOfDay) }
@@ -213,11 +229,15 @@ class SpeedMonitorService : Service() {
 
     private fun updatePollingState() {
         val live = appContainer.monitorCoordinator.state.value
+        val hasActiveLink = live.networkKind != NetworkKind.NONE || live.isHotspotActive
         val shouldPoll = !isStopping.get() && screenOn &&
             live.status == MonitorStatus.RUNNING &&
-            live.networkKind != NetworkKind.NONE && !live.isSsidExcluded
+            hasActiveLink && !live.isSsidExcluded
 
-        val intervalMs = settings.refreshIntervalMs.coerceIn(UserSettings.MIN_REFRESH_INTERVAL_MS, UserSettings.MAX_REFRESH_INTERVAL_MS)
+        val intervalMs = settings.refreshIntervalMs.coerceIn(
+            UserSettings.MIN_REFRESH_INTERVAL_MS,
+            UserSettings.MAX_REFRESH_INTERVAL_MS
+        )
         if (shouldPoll) {
             if (pollingJob?.isActive == true && activePollIntervalMs != intervalMs) stopPolling()
             if (pollingJob?.isActive != true) {
@@ -225,10 +245,14 @@ class SpeedMonitorService : Service() {
                 sampler.primeBaseline()
                 sampler.refreshHotspotSnapshot()
                 pollingJob = serviceScope.launch {
+                    // Wait one full interval after primeBaseline() so the first reading is accurate.
+                    delay(intervalMs)
                     while (isActive && !isStopping.get()) {
+                        val cycleStart = appContainer.clock.elapsedRealtimeMillis()
                         sampler.sampleOnce(currentActiveNetwork, settings.startingHourOfDay, currentIsVpnActive)
                         refreshNotification(force = false)
-                        delay(intervalMs)
+                        val spentMs = (appContainer.clock.elapsedRealtimeMillis() - cycleStart).coerceAtLeast(0L)
+                        delay((intervalMs - spentMs).coerceAtLeast(100L))
                     }
                 }
             }
@@ -244,71 +268,28 @@ class SpeedMonitorService : Service() {
     private fun performStopAndExit() {
         if (!isStopping.compareAndSet(false, true)) return
         stopPolling()
+        appContainer.hotspotInspector.setStateChangedListener(null)
         networkMonitor.stop()
         serviceScope.launch {
             sampler.flushPendingToDb(settings.startingHourOfDay)
             appContainer.monitorCoordinator.markStopped()
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            notificationController.hide()
             stopSelf()
         }
     }
 
-    private fun stopPolling() {
-        pollingJob?.cancel()
-        pollingJob = null
-    }
-
-    private fun promoteToForeground() {
-        val notification = buildCurrentNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(DataPulseNotificationBuilder.NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(DataPulseNotificationBuilder.NOTIFICATION_ID, notification)
-        }
-    }
+    private fun stopPolling() { pollingJob?.cancel(); pollingJob = null }
 
     private fun refreshNotification(force: Boolean) {
-        if (isStopping.get()) return
+        if (isStopping.get() || !settingsLoaded) return
         val live = appContainer.monitorCoordinator.state.value
-        if (settings.showOnlyWhenConnected && live.networkKind == NetworkKind.NONE && !force) return
-
-        val todayKey = appContainer.rollupStatsUseCase.compute(
+        notificationController.refresh(
+            live = live,
             records = appContainer.rollupStatsUseCase.mergePending(cachedPersisted, live.pendingFlush),
             todayEpochDay = sampler.currentLogicalDay(settings.startingHourOfDay),
-            session = live.session,
-            monthlyLimitBytes = settings.monthlyLimitBytes
-        ).today
-
-        val key = DataPulseNotificationBuilder.buildDiffKey(live, todayKey.mobileBytes, todayKey.wifiBytes, todayKey.hotspotBytes, settings)
-        if (!force && key == lastNotificationKey) return
-        lastNotificationKey = key
-        runCatching { notificationManager.notify(DataPulseNotificationBuilder.NOTIFICATION_ID, buildCurrentNotification()) }
-    }
-
-    private fun buildCurrentNotification(): Notification {
-        val live = appContainer.monitorCoordinator.state.value
-        val merged = appContainer.rollupStatsUseCase.mergePending(cachedPersisted, live.pendingFlush)
-        val summary = appContainer.rollupStatsUseCase.compute(
-            records = merged,
-            todayEpochDay = sampler.currentLogicalDay(settings.startingHourOfDay),
-            session = live.session,
-            monthlyLimitBytes = settings.monthlyLimitBytes
+            settings = settings,
+            force = force
         )
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val toggleIntent = Intent(this, SpeedMonitorService::class.java).apply { action = ACTION_TOGGLE_PAUSE }
-        val stopIntent = Intent(this, SpeedMonitorService::class.java).apply { action = ACTION_STOP_AND_EXIT }
-        val contentIntent = DataPulseNotificationBuilder.createTapPendingIntent(this, settings.tapAction, MainActivity::class.java, QuickStatsActivity::class.java, toggleIntent)
-        val pausePi = PendingIntent.getService(this, 20, toggleIntent, flags)
-        val stopPi = PendingIntent.getService(this, 21, stopIntent, flags)
-        return notificationBuilder.build(live, summary, settings, contentIntent, pausePi, stopPi)
-    }
-
-    private fun registerScreenReceiver() {
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        }
-        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     companion object {
@@ -321,9 +302,21 @@ class SpeedMonitorService : Service() {
         const val EXTRA_CLEAR_MOBILE = "extra_clear_mobile"
         const val EXTRA_CLEAR_WIFI = "extra_clear_wifi"
         const val EXTRA_CLEAR_HOTSPOT = "extra_clear_hotspot"
+        const val EXTRA_EXPECT_FOREGROUND = "extra_expect_foreground"
 
-        fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, SpeedMonitorService::class.java).apply { action = ACTION_START })
+        fun start(context: Context, fromUi: Boolean = false) {
+            val intent = Intent(context, SpeedMonitorService::class.java).apply {
+                action = ACTION_START
+                putExtra(EXTRA_EXPECT_FOREGROUND, !fromUi)
+            }
+            if (fromUi) {
+                runCatching { context.startService(intent) }.onFailure {
+                    intent.putExtra(EXTRA_EXPECT_FOREGROUND, true)
+                    ContextCompat.startForegroundService(context, intent)
+                }
+            } else {
+                ContextCompat.startForegroundService(context, intent)
+            }
         }
 
         fun sendAction(context: Context, action: String) {

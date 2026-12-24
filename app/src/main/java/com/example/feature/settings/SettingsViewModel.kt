@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.di.AppContainer
 import com.example.domain.model.DataDisplayUnit
+import com.example.domain.model.HotspotNotificationDisplay
 import com.example.domain.model.NotificationTapAction
 import com.example.domain.model.SessionResetPolicy
 import com.example.domain.model.SpeedUnit
@@ -74,6 +75,9 @@ class SettingsViewModel(
     fun setHideLockscreen(hidden: Boolean) = update { it.copy(hideLockscreenNotification = hidden) }
     fun setShowOnlyWhenConnected(onlyConnected: Boolean) = update { it.copy(showOnlyWhenConnected = onlyConnected) }
     fun setTapAction(action: NotificationTapAction) = update { it.copy(tapAction = action) }
+    fun setHotspotNotificationDisplay(display: HotspotNotificationDisplay) = update {
+        it.copy(hotspotNotificationDisplay = display)
+    }
     fun setSessionResetPolicy(policy: SessionResetPolicy) = update { it.copy(sessionResetPolicy = policy) }
     fun setRefreshIntervalMs(intervalMs: Long) = update {
         it.copy(

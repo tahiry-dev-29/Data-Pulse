@@ -29,6 +29,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.core.designsystem.LocalDataPulseAccents
 import com.example.domain.model.DataDisplayUnit
+import com.example.domain.model.HotspotNotificationDisplay
 import com.example.domain.model.NotificationTapAction
 import com.example.domain.model.SessionResetPolicy
 import com.example.domain.model.SpeedUnit
@@ -48,6 +49,7 @@ fun SettingsScreen(
     onHideLockscreenChange: (Boolean) -> Unit,
     onOnlyConnectedChange: (Boolean) -> Unit,
     onTapActionChange: (NotificationTapAction) -> Unit,
+    onHotspotDisplayChange: (HotspotNotificationDisplay) -> Unit = {},
     onSessionResetPolicyChange: (SessionResetPolicy) -> Unit,
     onRefreshIntervalChange: (Long) -> Unit = {},
     onAutoBootChange: (Boolean) -> Unit,
@@ -63,6 +65,7 @@ fun SettingsScreen(
     var showLimitDialog by remember { mutableStateOf(false) }
     var showHourDialog by remember { mutableStateOf(false) }
     var showTapDialog by remember { mutableStateOf(false) }
+    var showHotspotDisplayDialog by remember { mutableStateOf(false) }
     var showSessionResetDialog by remember { mutableStateOf(false) }
     var showSsidDialog by remember { mutableStateOf(false) }
 
@@ -94,6 +97,11 @@ fun SettingsScreen(
                         NotificationTapAction.OPEN_APP -> stringResource(R.string.tap_open_app)
                         NotificationTapAction.QUICK_DIALOG -> stringResource(R.string.tap_quick_dialog)
                         NotificationTapAction.TOGGLE_PAUSE -> stringResource(R.string.tap_toggle_pause)
+                    }
+                    val hotspotLabel = when (settings.hotspotNotificationDisplay) {
+                        HotspotNotificationDisplay.TODAY_TOTAL -> stringResource(R.string.hotspot_display_today)
+                        HotspotNotificationDisplay.SESSION_TOTAL -> stringResource(R.string.hotspot_display_session)
+                        HotspotNotificationDisplay.LIVE_SPEED -> stringResource(R.string.hotspot_display_speed)
                     }
                     SettingsSectionCard(title = stringResource(R.string.settings_section_notification)) {
                         SettingsIconSizeSliderRow(
@@ -127,6 +135,13 @@ fun SettingsScreen(
                             valueColor = MaterialTheme.colorScheme.primary,
                             tag = "row_tap_action",
                             onClick = { showTapDialog = true }
+                        )
+                        SettingsLabelRow(
+                            title = stringResource(R.string.settings_hotspot_display),
+                            valueText = hotspotLabel,
+                            valueColor = MaterialTheme.colorScheme.primary,
+                            tag = "row_hotspot_display",
+                            onClick = { showHotspotDisplayDialog = true }
                         )
                     }
                 }
@@ -284,14 +299,10 @@ fun SettingsScreen(
         )
     }
     if (showTapDialog) {
-        TapActionDialog(
-            currentAction = settings.tapAction,
-            onDismiss = { showTapDialog = false },
-            onSelect = {
-                onTapActionChange(it)
-                showTapDialog = false
-            }
-        )
+        TapActionDialog(currentAction = settings.tapAction, onDismiss = { showTapDialog = false }, onSelect = { onTapActionChange(it); showTapDialog = false })
+    }
+    if (showHotspotDisplayDialog) {
+        HotspotDisplayDialog(currentDisplay = settings.hotspotNotificationDisplay, onDismiss = { showHotspotDisplayDialog = false }, onSelect = { onHotspotDisplayChange(it); showHotspotDisplayDialog = false })
     }
     if (showSessionResetDialog) {
         SessionResetPolicyDialog(

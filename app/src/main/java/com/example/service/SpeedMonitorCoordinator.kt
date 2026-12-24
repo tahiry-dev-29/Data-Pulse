@@ -70,6 +70,8 @@ class SpeedMonitorCoordinator {
                 upBytesPerSec = 0L,
                 hotspotDownBytesPerSec = 0L,
                 hotspotUpBytesPerSec = 0L,
+                hotspotSessionBytes = 0L,
+                hotspotConnectedClients = null,
                 pendingFlush = DailyTraffic(epochDay = 0L)
             )
         }

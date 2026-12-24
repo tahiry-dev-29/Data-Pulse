@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.domain.model.DashboardSummary
 import com.example.domain.model.LiveMonitorState
@@ -18,17 +19,22 @@ import com.example.domain.model.MonitorStatus
 import com.example.domain.model.NotificationTapAction
 import com.example.domain.model.UserSettings
 import com.example.domain.usecase.FormatSpeedUseCase
+import com.example.domain.usecase.ResolveNotificationSlotsUseCase
 
 /**
  * Builds DataPulse's persistent 2-line custom RemoteViews notification:
  * Line 1: Down: <down rate>     Up: <up rate>
- * Line 2: [Bolt icon] <session>   [Mobile icon] <today mobile>   [Wi-Fi icon] <today wifi>
- * Status-bar icon: Download speed only, adapted to the selected unit and scaled by notificationIconScalePercent.
+ * Line 2: [Bolt] <session>  [Mobile] <today mobile>  [Wi-Fi] <today wifi>  [Hotspot] <configured metric>
+ * Status-bar icon: Download speed of the active link (Wi-Fi or Mobile), or 0 when disabled/paused.
  */
 class DataPulseNotificationBuilder(
     private val context: Context,
     private val formatter: FormatSpeedUseCase = FormatSpeedUseCase(),
-    private val iconRenderer: SpeedIconRenderer = SpeedIconRenderer()
+    private val iconRenderer: SpeedIconRenderer = SpeedIconRenderer(
+        valueTypeface = runCatching { ResourcesCompat.getFont(context, R.font.spline_sans_mono) }.getOrNull(),
+        unitTypeface = runCatching { ResourcesCompat.getFont(context, R.font.instrument_sans) }.getOrNull()
+    ),
+    private val slotResolver: ResolveNotificationSlotsUseCase = ResolveNotificationSlotsUseCase()
 ) {
     fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -57,8 +63,14 @@ class DataPulseNotificationBuilder(
         pauseOrResumeIntent: PendingIntent,
         stopIntent: PendingIntent
     ): Notification {
-        val downFormatted = formatter.formatSpeed(live.downBytesPerSec, settings.speedUnit, settings.dataDisplayUnit)
-        val upFormatted = formatter.formatSpeed(live.upBytesPerSec, settings.speedUnit, settings.dataDisplayUnit)
+        val slots = slotResolver.resolve(
+            live = live,
+            todayHotspotBytes = summary.today.hotspotBytes,
+            hotspotDisplay = settings.hotspotNotificationDisplay
+        )
+
+        val downFormatted = formatter.formatSpeed(slots.displayDownBytesPerSec, settings.speedUnit, settings.dataDisplayUnit)
+        val upFormatted = formatter.formatSpeed(slots.displayUpBytesPerSec, settings.speedUnit, settings.dataDisplayUnit)
         val statusOverride = when {
             live.status == MonitorStatus.PAUSED -> context.getString(R.string.status_paused)
             live.isSsidExcluded -> context.getString(R.string.status_wifi_excluded)
@@ -75,19 +87,23 @@ class DataPulseNotificationBuilder(
         val sessionValue = formatter.formatBytes(summary.session.totalBytes, settings.dataDisplayUnit)
         val sessionLine = context.getString(R.string.notif_session_line, sessionValue)
         val todayMobile = formatter.formatBytes(summary.today.mobileBytes, settings.dataDisplayUnit)
-        val showHotspotSlot = live.isHotspotActive
-        val todaySecondary = formatter.formatBytes(
-            if (showHotspotSlot) summary.today.hotspotBytes else summary.today.wifiBytes,
-            settings.dataDisplayUnit
-        )
+        val todayWifi = formatter.formatBytes(summary.today.wifiBytes, settings.dataDisplayUnit)
+        val baseHotspotValue = if (slots.hotspotMetricIsSpeed) {
+            formatter.formatSpeed(slots.hotspotMetricBytesOrBps, settings.speedUnit, settings.dataDisplayUnit)
+        } else {
+            formatter.formatBytes(slots.hotspotMetricBytesOrBps, settings.dataDisplayUnit)
+        }
+        val hotspotValue = live.hotspotConnectedClients?.let { count -> "$baseHotspotValue ($count)" } ?: baseHotspotValue
 
         val remoteViews = buildRemoteViews(
             downLine = downLine,
             upLine = upLine,
             sessionValue = sessionValue,
             todayMobile = todayMobile,
-            todaySecondary = todaySecondary,
-            useHotspotIcon = showHotspotSlot
+            wifiValue = todayWifi,
+            showWifi = slots.showWifiSlot,
+            hotspotValue = hotspotValue,
+            showHotspot = slots.showHotspotSlot
         )
 
         val visibility = if (settings.hideLockscreenNotification) {
@@ -96,9 +112,8 @@ class DataPulseNotificationBuilder(
             NotificationCompat.VISIBILITY_PUBLIC
         }
 
-        val iconDownBps = if (live.status == MonitorStatus.PAUSED || live.isSsidExcluded) 0L else live.downBytesPerSec
         val (iconValue, iconUnit) = formatter.formatIconParts(
-            bytesPerSec = iconDownBps,
+            bytesPerSec = slots.iconDownBytesPerSec,
             unit = settings.speedUnit,
             displayUnit = settings.dataDisplayUnit
         )
@@ -109,10 +124,17 @@ class DataPulseNotificationBuilder(
             context.getString(R.string.notif_action_pause)
         }
 
+        val fallbackParts = buildList {
+            add(sessionLine)
+            add(todayMobile)
+            if (slots.showWifiSlot) add(todayWifi)
+            if (slots.showHotspotSlot) add(hotspotValue)
+        }
+
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(iconRenderer.render(iconValue, iconUnit, settings.notificationIconScalePercent))
             .setContentTitle(speedLine)
-            .setContentText("$sessionLine  •  $todayMobile  •  $todaySecondary")
+            .setContentText(fallbackParts.joinToString("  •  "))
             .setCustomContentView(remoteViews)
             .setCustomBigContentView(remoteViews)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
@@ -124,6 +146,7 @@ class DataPulseNotificationBuilder(
             .setVisibility(visibility)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(contentIntent)
             .addAction(0, pauseLabel, pauseOrResumeIntent)
             .addAction(0, context.getString(R.string.notif_action_stop), stopIntent)
@@ -135,8 +158,10 @@ class DataPulseNotificationBuilder(
         upLine: String?,
         sessionValue: String,
         todayMobile: String,
-        todaySecondary: String,
-        useHotspotIcon: Boolean
+        wifiValue: String,
+        showWifi: Boolean,
+        hotspotValue: String,
+        showHotspot: Boolean
     ): RemoteViews = RemoteViews(context.packageName, R.layout.notification_datapulse).apply {
         setTextViewText(R.id.notif_down_text, downLine)
         if (upLine != null) {
@@ -147,11 +172,16 @@ class DataPulseNotificationBuilder(
         }
         setTextViewText(R.id.notif_session_text, sessionValue)
         setTextViewText(R.id.notif_mobile_text, todayMobile)
-        setImageViewResource(
-            R.id.notif_wifi_icon,
-            if (useHotspotIcon) R.drawable.ic_notif_hotspot else R.drawable.ic_notif_wifi
-        )
-        setTextViewText(R.id.notif_wifi_text, todaySecondary)
+
+        val wifiVis = if (showWifi) View.VISIBLE else View.GONE
+        setViewVisibility(R.id.notif_wifi_icon, wifiVis)
+        setViewVisibility(R.id.notif_wifi_text, wifiVis)
+        setTextViewText(R.id.notif_wifi_text, wifiValue)
+
+        val hotspotVis = if (showHotspot) View.VISIBLE else View.GONE
+        setViewVisibility(R.id.notif_hotspot_icon, hotspotVis)
+        setViewVisibility(R.id.notif_hotspot_text, hotspotVis)
+        setTextViewText(R.id.notif_hotspot_text, hotspotValue)
     }
 
     fun release() {
@@ -174,12 +204,17 @@ class DataPulseNotificationBuilder(
             live.isHotspotActive,
             live.downBytesPerSec,
             live.upBytesPerSec,
+            live.hotspotDownBytesPerSec,
+            live.hotspotUpBytesPerSec,
+            live.hotspotSessionBytes,
+            live.hotspotConnectedClients,
             live.session.totalBytes,
             todayMobileBytes,
             todayWifiBytes,
             todayHotspotBytes,
             settings.speedUnit,
             settings.dataDisplayUnit,
+            settings.hotspotNotificationDisplay,
             settings.notificationIconScalePercent,
             settings.hideLockscreenNotification,
             settings.showOnlyWhenConnected,
