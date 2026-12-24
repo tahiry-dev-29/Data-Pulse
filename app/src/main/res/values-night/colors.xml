@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Used strictly by custom RemoteViews in a dark OS notification shade; app UI stays Light-only. -->
+    <color name="notif_text_primary">#FFFFFFFF</color>
+    <color name="notif_text_secondary">#FFD0D8E0</color>
+</resources>

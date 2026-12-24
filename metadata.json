@@ -1,0 +1,6 @@
+{
+  "name": "Data Pulse",
+  "description": "Utilitaire personnel léger de suivi du débit Internet en temps réel, sans publicité, avec notification persistante et historique local illimité.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
