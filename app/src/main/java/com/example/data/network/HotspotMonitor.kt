@@ -52,14 +52,19 @@ class HotspotMonitor(context: Context) : HotspotInspector {
             val proxy = Proxy.newProxyInstance(
                 callbackClass.classLoader,
                 arrayOf(callbackClass)
-            ) { _, method, args ->
+            ) { proxyObj, method, args ->
                 when (method.name) {
+                    "equals" -> proxyObj === args?.firstOrNull()
+                    "hashCode" -> System.identityHashCode(proxyObj)
+                    "toString" -> "DataPulseTetheringEventCallback"
                     "onClientsChanged" -> {
                         val clients = args?.firstOrNull() as? Collection<*>
                         if (clients != null) {
-                            val previous = callbackClientCount.getAndSet(clients.size.coerceAtLeast(0))
-                            if (previous != clients.size.coerceAtLeast(0)) stateChangedListener?.invoke()
+                            val count = clients.size.coerceAtLeast(0)
+                            val previous = callbackClientCount.getAndSet(count)
+                            if (previous != count) stateChangedListener?.invoke()
                         }
+                        null
                     }
                     "onTetheredInterfacesChanged" -> {
                         val ifaces = args?.firstOrNull() as? Collection<*>
@@ -69,9 +74,10 @@ class HotspotMonitor(context: Context) : HotspotInspector {
                             val prevActive = callbackTetheredActive.getAndSet(active)
                             if (!hadCallback || prevActive != active) stateChangedListener?.invoke()
                         }
+                        null
                     }
+                    else -> null
                 }
-                null
             }
             val directExecutor = Executor { command -> command.run() }
             val register = manager.javaClass.getMethod("registerTetheringEventCallback", Executor::class.java, callbackClass)
@@ -120,12 +126,14 @@ class HotspotMonitor(context: Context) : HotspotInspector {
 
     private fun readConnectedClientCount(): Int? {
         val fromCallback = callbackClientCount.get()
-        if (fromCallback >= 0) return fromCallback
-        return runCatching {
+        if (fromCallback > 0) return fromCallback
+        val fromArp = runCatching {
             val arp = File("/proc/net/arp")
             if (!arp.canRead()) return@runCatching null
             arp.useLines { parseArpClientCount(it) }
         }.getOrNull()
+        if (fromArp != null && fromArp > 0) return fromArp
+        return null
     }
 
     private fun checkWifiApEnabledViaWifiManager(): Boolean {

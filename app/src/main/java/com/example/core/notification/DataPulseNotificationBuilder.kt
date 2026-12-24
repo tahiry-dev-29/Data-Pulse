@@ -93,7 +93,7 @@ class DataPulseNotificationBuilder(
         } else {
             formatter.formatBytes(slots.hotspotMetricBytesOrBps, settings.dataDisplayUnit)
         }
-        val hotspotValue = live.hotspotConnectedClients?.let { count -> "$baseHotspotValue ($count)" } ?: baseHotspotValue
+        val hotspotValue = formatHotspotMetric(baseHotspotValue, live.hotspotConnectedClients)
 
         val remoteViews = buildRemoteViews(
             downLine = downLine,
@@ -207,7 +207,7 @@ class DataPulseNotificationBuilder(
             live.hotspotDownBytesPerSec,
             live.hotspotUpBytesPerSec,
             live.hotspotSessionBytes,
-            live.hotspotConnectedClients,
+            live.hotspotConnectedClients?.takeIf { it > 0 },
             live.session.totalBytes,
             todayMobileBytes,
             todayWifiBytes,
@@ -224,6 +224,9 @@ class DataPulseNotificationBuilder(
             settings.tapAction,
             live.networkKind
         ).joinToString("|")
+
+        fun formatHotspotMetric(baseValue: String, connectedClients: Int?): String =
+            connectedClients?.takeIf { it > 0 }?.let { "$baseValue ($it)" } ?: baseValue
 
         fun createTapPendingIntent(
             context: Context,

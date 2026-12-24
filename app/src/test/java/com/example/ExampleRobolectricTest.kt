@@ -199,8 +199,27 @@ class ExampleRobolectricTest {
             todayHotspotBytes = 300L,
             settings = updated
         )
+        val keyZeroClients = com.example.core.notification.DataPulseNotificationBuilder.buildDiffKey(
+            live = live.copy(hotspotConnectedClients = 0),
+            todayMobileBytes = 100L,
+            todayWifiBytes = 200L,
+            todayHotspotBytes = 300L,
+            settings = updated
+        )
+        val keyNullClients = com.example.core.notification.DataPulseNotificationBuilder.buildDiffKey(
+            live = live.copy(hotspotConnectedClients = null),
+            todayMobileBytes = 100L,
+            todayWifiBytes = 200L,
+            todayHotspotBytes = 300L,
+            settings = updated
+        )
         assertTrue(keyToday != keySpeed)
         assertTrue(keySpeed != keyTwoClients)
+        assertEquals(keyNullClients, keyZeroClients)
+        assertTrue(keyZeroClients != keySpeed)
+        assertEquals("120 KB", com.example.core.notification.DataPulseNotificationBuilder.formatHotspotMetric("120 KB", null))
+        assertEquals("120 KB", com.example.core.notification.DataPulseNotificationBuilder.formatHotspotMetric("120 KB", 0))
+        assertEquals("120 KB (1)", com.example.core.notification.DataPulseNotificationBuilder.formatHotspotMetric("120 KB", 1))
         assertTrue(com.example.data.network.HotspotMonitor.isSoftApInterfaceName("swlan0"))
         assertTrue(com.example.data.network.HotspotMonitor.isSoftApInterfaceName("ap0"))
         assertEquals(false, com.example.data.network.HotspotMonitor.isSoftApInterfaceName("wlan0"))
