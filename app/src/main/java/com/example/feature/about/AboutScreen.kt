@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Language
@@ -213,7 +212,7 @@ fun AboutScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         AboutLinkRow(
-                            icon = Icons.Outlined.Code,
+                            iconPainter = painterResource(id = R.drawable.ic_github),
                             title = stringResource(R.string.about_github),
                             subtitle = AboutConstants.GITHUB_URL,
                             trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
