@@ -90,7 +90,7 @@
     <string name="status_off">Off</string>
     <string name="hotspot_client_listener_label">Data Pulse Hotspot counter</string>
     <string name="hotspot_client_access_title">Read Hotspot device count</string>
-    <string name="hotspot_client_access_body">On Android 11+ without root, Android blocks direct access to connected Hotspot devices.\n\nIf you enable Notification Access, Data Pulse reads only the numeric device count from the system Hotspot notification (never messages, chats, or personal notifications). Everything stays 100% offline with zero INTERNET permission.</string>
+    <string name="hotspot_client_access_body" formatted="false">On Android 11+ without root, Android blocks direct access to connected Hotspot devices.\n\nIf you enable Notification Access, Data Pulse reads only the numeric device count from the system Hotspot notification (never messages, chats, or personal notifications). Everything stays 100% offline with zero INTERNET permission.</string>
     <string name="hotspot_client_access_open">Open settings</string>
     <string name="hotspot_client_access_manage">Manage</string>
 

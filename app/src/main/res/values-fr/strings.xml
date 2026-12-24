@@ -90,7 +90,7 @@
     <string name="status_off">Désactivé</string>
     <string name="hotspot_client_listener_label">Compteur Hotspot Data Pulse</string>
     <string name="hotspot_client_access_title">Lire le nombre d\'appareils Hotspot</string>
-    <string name="hotspot_client_access_body">Sur Android 11+ sans root, le système bloque l\'accès direct aux appareils connectés au Hotspot.\n\nSi vous activez l\'Accès aux notifications, Data Pulse lit uniquement le nombre d\'appareils dans la notification système du Hotspot (jamais vos messages, discussions ni notifications personnelles). Tout reste 100 % hors ligne sans permission INTERNET.</string>
+    <string name="hotspot_client_access_body" formatted="false">Sur Android 11+ sans root, le système bloque l\'accès direct aux appareils connectés au Hotspot.\n\nSi vous activez l\'Accès aux notifications, Data Pulse lit uniquement le nombre d\'appareils dans la notification système du Hotspot (jamais vos messages, discussions ni notifications personnelles). Tout reste 100 % hors ligne sans permission INTERNET.</string>
     <string name="hotspot_client_access_open">Ouvrir les réglages</string>
     <string name="hotspot_client_access_manage">Gérer</string>
 
