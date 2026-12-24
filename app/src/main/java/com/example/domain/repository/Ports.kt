@@ -43,5 +43,6 @@ interface HotspotInspector {
     fun startObservingClients() {}
     fun stopObservingClients() {}
     fun setStateChangedListener(listener: (() -> Unit)?) {}
+    fun isClientNotificationAccessEnabled(): Boolean = false
 }
 

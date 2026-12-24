@@ -31,7 +31,11 @@ class HotspotMonitor(context: Context) : HotspotInspector {
 
     override fun setStateChangedListener(listener: (() -> Unit)?) {
         stateChangedListener = listener
+        HotspotClientNotificationListener.setChangeListener(listener)
     }
+
+    override fun isClientNotificationAccessEnabled(): Boolean =
+        HotspotClientNotificationListener.isAccessEnabled(appContext)
 
     @Suppress("DEPRECATION")
     override fun hasUsageAccessPermission(): Boolean {
@@ -93,6 +97,7 @@ class HotspotMonitor(context: Context) : HotspotInspector {
         tetheringManagerRef = null
         tetheringCallbackProxy = null
         stateChangedListener = null
+        HotspotClientNotificationListener.setChangeListener(null)
         callbackClientCount.set(-1)
         hasTetheredCallback.set(false)
         callbackTetheredActive.set(false)
@@ -125,6 +130,8 @@ class HotspotMonitor(context: Context) : HotspotInspector {
     }
 
     private fun readConnectedClientCount(): Int? {
+        val fromNotification = HotspotClientNotificationListener.getCachedClientCount()
+        if (fromNotification != null && fromNotification > 0) return fromNotification
         val fromCallback = callbackClientCount.get()
         if (fromCallback > 0) return fromCallback
         val fromArp = runCatching {

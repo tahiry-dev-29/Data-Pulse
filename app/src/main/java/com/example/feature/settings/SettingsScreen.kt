@@ -50,6 +50,7 @@ fun SettingsScreen(
     onOnlyConnectedChange: (Boolean) -> Unit,
     onTapActionChange: (NotificationTapAction) -> Unit,
     onHotspotDisplayChange: (HotspotNotificationDisplay) -> Unit = {},
+    hotspotClientAccessEnabled: Boolean = false,
     onSessionResetPolicyChange: (SessionResetPolicy) -> Unit,
     onRefreshIntervalChange: (Long) -> Unit = {},
     onAutoBootChange: (Boolean) -> Unit,
@@ -66,6 +67,7 @@ fun SettingsScreen(
     var showHourDialog by remember { mutableStateOf(false) }
     var showTapDialog by remember { mutableStateOf(false) }
     var showHotspotDisplayDialog by remember { mutableStateOf(false) }
+    var showHotspotAccessDialog by remember { mutableStateOf(false) }
     var showSessionResetDialog by remember { mutableStateOf(false) }
     var showSsidDialog by remember { mutableStateOf(false) }
 
@@ -142,6 +144,13 @@ fun SettingsScreen(
                             valueColor = MaterialTheme.colorScheme.primary,
                             tag = "row_hotspot_display",
                             onClick = { showHotspotDisplayDialog = true }
+                        )
+                        SettingsLabelRow(
+                            title = stringResource(R.string.settings_hotspot_client_access),
+                            valueText = stringResource(if (hotspotClientAccessEnabled) R.string.status_enabled else R.string.status_off),
+                            valueColor = if (hotspotClientAccessEnabled) accents.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tag = "row_hotspot_client_access",
+                            onClick = { showHotspotAccessDialog = true }
                         )
                     }
                 }
@@ -303,6 +312,16 @@ fun SettingsScreen(
     }
     if (showHotspotDisplayDialog) {
         HotspotDisplayDialog(currentDisplay = settings.hotspotNotificationDisplay, onDismiss = { showHotspotDisplayDialog = false }, onSelect = { onHotspotDisplayChange(it); showHotspotDisplayDialog = false })
+    }
+    if (showHotspotAccessDialog) {
+        HotspotClientAccessDialog(
+            isEnabled = hotspotClientAccessEnabled,
+            onDismiss = { showHotspotAccessDialog = false },
+            onOpenSettings = {
+                showHotspotAccessDialog = false
+                runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            }
+        )
     }
     if (showSessionResetDialog) {
         SessionResetPolicyDialog(

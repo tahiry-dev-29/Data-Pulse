@@ -77,6 +77,8 @@ class MainActivity : ComponentActivity() {
                 val settings by settingsVm.settings.collectAsStateWithLifecycle()
                 val totalPlaytimeMs by settingsVm.totalPlaytimeMs.collectAsStateWithLifecycle()
                 val playtimeTracker = remember { (application as DataPulseApp).container.playtimeTracker }
+                val hotspotInspector = remember { (application as DataPulseApp).container.hotspotInspector }
+                var hotspotClientAccessEnabled by remember { mutableStateOf(hotspotInspector.isClientNotificationAccessEnabled()) }
                 val lifecycleOwner = LocalLifecycleOwner.current
 
                 DisposableEffect(lifecycleOwner) {
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
                         when (event) {
                             Lifecycle.Event.ON_RESUME -> {
                                 dashboardVm.refreshHotspotState()
+                                hotspotClientAccessEnabled = hotspotInspector.isClientNotificationAccessEnabled()
                                 playtimeTracker.onForegroundStarted()
                             }
                             Lifecycle.Event.ON_PAUSE -> playtimeTracker.onForegroundStoppedAsync()
@@ -198,6 +201,7 @@ class MainActivity : ComponentActivity() {
                                 onOnlyConnectedChange = settingsVm::setShowOnlyWhenConnected,
                                 onTapActionChange = settingsVm::setTapAction,
                                 onHotspotDisplayChange = settingsVm::setHotspotNotificationDisplay,
+                                hotspotClientAccessEnabled = hotspotClientAccessEnabled,
                                 onSessionResetPolicyChange = settingsVm::setSessionResetPolicy,
                                 onRefreshIntervalChange = settingsVm::setRefreshIntervalMs,
                                 onAutoBootChange = settingsVm::setAutoStartOnBoot,
