@@ -20,7 +20,9 @@ class TrafficRepositoryImpl(
             mobileRx = delta.mobileRxBytes,
             mobileTx = delta.mobileTxBytes,
             wifiRx = delta.wifiRxBytes,
-            wifiTx = delta.wifiTxBytes
+            wifiTx = delta.wifiTxBytes,
+            hotspotRx = delta.hotspotRxBytes,
+            hotspotTx = delta.hotspotTxBytes
         )
     }
 
@@ -28,8 +30,8 @@ class TrafficRepositoryImpl(
         dao.clearAll()
     }
 
-    override suspend fun clearSelective(clearMobile: Boolean, clearWifi: Boolean) {
-        if (!clearMobile && !clearWifi) return
-        dao.clearSelective(clearMobile = clearMobile, clearWifi = clearWifi)
+    override suspend fun clearSelective(clearMobile: Boolean, clearWifi: Boolean, clearHotspot: Boolean) {
+        if (!clearMobile && !clearWifi && !clearHotspot) return
+        dao.clearSelective(clearMobile = clearMobile, clearWifi = clearWifi, clearHotspot = clearHotspot)
     }
 }

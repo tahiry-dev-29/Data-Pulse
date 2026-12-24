@@ -22,19 +22,19 @@ class SpeedIconRenderer(
     private val valueBounds = Rect()
     private val unitBounds = Rect()
 
-    private val regularTypeface: Typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+    private val boldTypeface: Typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
 
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        typeface = regularTypeface
+        textAlign = Paint.Align.LEFT
+        typeface = boldTypeface
         style = Paint.Style.FILL
     }
 
     private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        typeface = regularTypeface
+        textAlign = Paint.Align.LEFT
+        typeface = boldTypeface
         style = Paint.Style.FILL
     }
 
@@ -58,44 +58,47 @@ class SpeedIconRenderer(
 
         bitmap.eraseColor(Color.TRANSPARENT)
 
-        // Calibrate so 80% fills ~76% of the square (previous 200% visual size),
-        // and 85%..200% grow dramatically larger using true ink bounds + full width.
-        val progressAbove80 = ((clamped - 80).coerceAtLeast(0)) / 120f // 0f at 80%, 1f at 200%
-        val below80Ratio = (clamped / 80f).coerceIn(0.45f, 1f)
+        // Reserve light top/bottom safe padding so OEM status bars and the notification badge never clip.
+        val progressAbove80 = ((clamped - 80).coerceAtLeast(0)) / 120f
+        val below80Ratio = ((clamped - 40).coerceAtLeast(0)) / 40f
 
         val targetTotalHeight = if (clamped <= 80) {
-            sizePx * (0.44f + below80Ratio * 0.34f) // 40% -> ~0.61, 80% -> ~0.78
+            sizePx * (0.60f + below80Ratio * 0.18f) // 40% -> 0.60, 80% -> 0.78
         } else {
-            sizePx * (0.78f + progressAbove80 * 0.21f) // 80% -> 0.78, 200% -> 0.99 (edge-to-edge)
+            sizePx * (0.78f + progressAbove80 * 0.15f) // 80% -> 0.78, 200% -> 0.93
         }
 
-        val valueShare = if (clamped <= 80) 0.62f else (0.62f + progressAbove80 * 0.14f) // up to 76% value!
-        val unitShare = if (clamped <= 80) 0.32f else (0.32f - progressAbove80 * 0.10f)  // down to 22% unit
-        val gap = (targetTotalHeight * (1f - valueShare - unitShare)).coerceAtLeast(1f)
+        val gapShare = 0.07f
+        val unitShare = if (clamped <= 80) 0.38f else (0.38f + progressAbove80 * 0.03f)
+        val valueShare = (1f - unitShare - gapShare).coerceAtLeast(0.45f)
+        val gap = (targetTotalHeight * gapShare).coerceAtLeast(sizePx * 0.045f)
 
         val targetValueHeight = targetTotalHeight * valueShare
         val targetUnitHeight = targetTotalHeight * unitShare
-        val maxInkWidth = sizePx * (0.86f + if (clamped > 80) progressAbove80 * 0.13f else 0f)
+        val maxInkWidth = sizePx * (0.88f + if (clamped > 80) progressAbove80 * 0.06f else 0f)
 
         valuePaint.style = Paint.Style.FILL
         valuePaint.strokeWidth = 0f
         unitPaint.style = Paint.Style.FILL
         unitPaint.strokeWidth = 0f
 
-        fitByInkBounds(valuePaint, valueText, targetValueHeight, maxInkWidth, valueBounds, maxScaleX = 1.28f)
-        fitByInkBounds(unitPaint, unitText, targetUnitHeight, maxInkWidth, unitBounds, maxScaleX = 1.18f)
+        fitByInkBounds(valuePaint, valueText, targetValueHeight, maxInkWidth, valueBounds, maxScaleX = 1.15f)
+        fitByInkBounds(unitPaint, unitText, targetUnitHeight, maxInkWidth, unitBounds, maxScaleX = 1.05f)
 
         val actualValueH = valueBounds.height().toFloat().coerceAtLeast(1f)
         val actualUnitH = unitBounds.height().toFloat().coerceAtLeast(1f)
         val usedTotalH = actualValueH + gap + actualUnitH
 
         val cx = sizePx / 2f
-        val topY = (sizePx - usedTotalH) / 2f
+        val safeMargin = sizePx * 0.035f
+        val topY = ((sizePx - usedTotalH) / 2f).coerceIn(safeMargin, (sizePx - usedTotalH - safeMargin).coerceAtLeast(safeMargin))
+        val valueX = cx - valueBounds.exactCenterX()
+        val unitX = cx - unitBounds.exactCenterX()
         val valueBaseline = topY - valueBounds.top
         val unitBaseline = topY + actualValueH + gap - unitBounds.top
 
-        canvas.drawText(valueText, cx, valueBaseline, valuePaint)
-        canvas.drawText(unitText, cx, unitBaseline, unitPaint)
+        canvas.drawText(valueText, valueX, valueBaseline, valuePaint)
+        canvas.drawText(unitText, unitX, unitBaseline, unitPaint)
 
         // Fresh immutable copy so NotificationManager never reads a mutated buffer
         val snapshot = bitmap.copy(Bitmap.Config.ARGB_8888, false)
@@ -117,13 +120,13 @@ class SpeedIconRenderer(
         paint.textSize = 100f
         paint.getTextBounds(text, 0, text.length, bounds)
         val refHeight = bounds.height().toFloat().coerceAtLeast(1f)
-        val desiredSize = (100f * (targetHeight / refHeight)).coerceIn(12f, sizePx * 1.45f)
+        val desiredSize = (100f * (targetHeight / refHeight)).coerceIn(12f, sizePx * 1.25f)
         paint.textSize = desiredSize
         paint.getTextBounds(text, 0, text.length, bounds)
 
         val inkW = bounds.width().toFloat().coerceAtLeast(1f)
         if (inkW > maxWidth) {
-            val compress = (maxWidth / inkW).coerceAtLeast(0.55f)
+            val compress = (maxWidth / inkW).coerceAtLeast(0.60f)
             paint.textScaleX = compress
             paint.getTextBounds(text, 0, text.length, bounds)
             val reWidth = bounds.width().toFloat()

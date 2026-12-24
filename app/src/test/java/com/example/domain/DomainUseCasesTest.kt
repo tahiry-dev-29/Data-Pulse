@@ -9,6 +9,7 @@ import com.example.domain.model.SpeedUnit
 import com.example.domain.model.TrafficCounters
 import com.example.domain.usecase.CalculateSpeedUseCase
 import com.example.domain.usecase.ExportCsvUseCase
+import com.example.domain.usecase.FormatDurationUseCase
 import com.example.domain.usecase.FormatSpeedUseCase
 import com.example.domain.usecase.LogicalDayUseCase
 import com.example.domain.usecase.NetworkConnectionSnapshot
@@ -62,6 +63,131 @@ class DomainUseCasesTest {
         assertEquals(0L, delta.downBytesPerSec)
         assertEquals(0L, delta.upBytesPerSec)
         assertEquals(0L, delta.totalDeltaBytes)
+    }
+
+    @Test
+    fun calculateSpeed_separatesMobileAndHotspotWithoutPollutingWifi() {
+        val prev = TrafficCounters(
+            totalRxBytes = 1_000L,
+            totalTxBytes = 500L,
+            mobileRxBytes = 1_000L,
+            mobileTxBytes = 500L,
+            elapsedRealtimeMs = 10_000L,
+            hotspotRxBytes = 200L,
+            hotspotTxBytes = 100L,
+            hasHotspotCounters = true,
+            isHotspotActive = true
+        )
+        val curr = TrafficCounters(
+            totalRxBytes = 21_000L, // doubled by AP forwarding on kernel total
+            totalTxBytes = 8_500L,
+            mobileRxBytes = 11_000L, // +10,000 mobile total (7,000 hotspot + 3,000 phone)
+            mobileTxBytes = 4_500L,  // +4,000 mobile total (3,000 hotspot + 1,000 phone)
+            elapsedRealtimeMs = 12_000L,
+            hotspotRxBytes = 7_200L, // +7,000 hotspot rx
+            hotspotTxBytes = 3_100L, // +3,000 hotspot tx
+            hasHotspotCounters = true,
+            isHotspotActive = true
+        )
+        val delta = speedUseCase.calculate(prev, curr, NetworkKind.MOBILE)
+        assertEquals(0L, delta.wifiRxDelta)
+        assertEquals(0L, delta.wifiTxDelta)
+        assertEquals(7_000L, delta.hotspotRxDelta)
+        assertEquals(3_000L, delta.hotspotTxDelta)
+        assertEquals(3_000L, delta.mobileRxDelta)
+        assertEquals(1_000L, delta.mobileTxDelta)
+        assertEquals(3_500L, delta.hotspotDownBytesPerSec)
+        assertEquals(1_500L, delta.hotspotUpBytesPerSec)
+    }
+
+    @Test
+    fun calculateSpeed_withoutUsageAccessNeverCreditsWifiOnMobileHotspot() {
+        val prev = TrafficCounters(
+            totalRxBytes = 1_000L,
+            totalTxBytes = 500L,
+            mobileRxBytes = 1_000L,
+            mobileTxBytes = 500L,
+            elapsedRealtimeMs = 10_000L,
+            hasHotspotCounters = false,
+            isHotspotActive = true
+        )
+        val curr = TrafficCounters(
+            totalRxBytes = 11_000L, // +10,000 total
+            totalTxBytes = 4_500L,  // +4,000 total
+            mobileRxBytes = 6_000L, // +5,000 mobile -> +5,000 AP forwarding excess
+            mobileTxBytes = 2_500L, // +2,000 mobile -> +2,000 AP forwarding excess
+            elapsedRealtimeMs = 12_000L,
+            hasHotspotCounters = false,
+            isHotspotActive = true
+        )
+        val delta = speedUseCase.calculate(prev, curr, NetworkKind.MOBILE)
+        assertEquals(0L, delta.wifiRxDelta)
+        assertEquals(0L, delta.wifiTxDelta)
+        assertEquals(5_000L, delta.mobileRxDelta)
+        assertEquals(5_000L, delta.hotspotRxDelta)
+        assertEquals(2_000L, delta.hotspotTxDelta)
+    }
+
+    @Test
+    fun calculateSpeed_infersLiveSoftApExcessWhenNetworkStatsManagerLagsAtZero() {
+        val prev = TrafficCounters(
+            totalRxBytes = 2_000L,
+            totalTxBytes = 1_000L,
+            mobileRxBytes = 2_000L,
+            mobileTxBytes = 1_000L,
+            elapsedRealtimeMs = 10_000L,
+            hotspotRxBytes = 500L,
+            hotspotTxBytes = 200L,
+            hasHotspotCounters = true,
+            isHotspotActive = false
+        )
+        val curr = TrafficCounters(
+            totalRxBytes = 14_000L, // +12,000 total (mobile + SoftAP forwarding)
+            totalTxBytes = 5_000L,  // +4,000 total
+            mobileRxBytes = 8_000L, // +6,000 mobile -> +6,000 live SoftAP excess
+            mobileTxBytes = 3_000L, // +2,000 mobile -> +2,000 live SoftAP excess
+            elapsedRealtimeMs = 12_000L,
+            hotspotRxBytes = 500L,  // NetworkStatsManager bucket hasn't flushed yet (+0)
+            hotspotTxBytes = 200L,
+            hasHotspotCounters = true,
+            isHotspotActive = false
+        )
+        val delta = speedUseCase.calculate(prev, curr, NetworkKind.MOBILE, isVpnActive = false)
+        assertEquals(0L, delta.wifiRxDelta)
+        assertEquals(0L, delta.wifiTxDelta)
+        assertEquals(6_000L, delta.mobileRxDelta)
+        assertEquals(2_000L, delta.mobileTxDelta)
+        assertEquals(6_000L, delta.hotspotRxDelta)
+        assertEquals(2_000L, delta.hotspotTxDelta)
+        assertEquals(3_000L, delta.hotspotDownBytesPerSec)
+        assertEquals(1_000L, delta.hotspotUpBytesPerSec)
+    }
+
+    @Test
+    fun calculateSpeed_doesNotMisattributeVpnExcessToHotspot() {
+        val prev = TrafficCounters(
+            totalRxBytes = 1_000L,
+            totalTxBytes = 500L,
+            mobileRxBytes = 1_000L,
+            mobileTxBytes = 500L,
+            elapsedRealtimeMs = 10_000L,
+            hasHotspotCounters = false,
+            isHotspotActive = false
+        )
+        val curr = TrafficCounters(
+            totalRxBytes = 11_000L, // +10,000 (tun0 + rmnet double-count)
+            totalTxBytes = 4_500L,
+            mobileRxBytes = 6_000L, // +5,000 mobile
+            mobileTxBytes = 2_500L,
+            elapsedRealtimeMs = 12_000L,
+            hasHotspotCounters = false,
+            isHotspotActive = false
+        )
+        val delta = speedUseCase.calculate(prev, curr, NetworkKind.MOBILE, isVpnActive = true)
+        assertEquals(0L, delta.wifiRxDelta)
+        assertEquals(0L, delta.hotspotRxDelta)
+        assertEquals(0L, delta.hotspotTxDelta)
+        assertEquals(5_000L, delta.mobileRxDelta)
     }
 
     @Test
@@ -130,7 +256,15 @@ class DomainUseCasesTest {
         assertEquals("1.00 KB/s", formatter.formatSpeed(1024L, SpeedUnit.BYTES_PER_SEC))
         assertEquals("8.19 Kbps", formatter.formatSpeed(1024L, SpeedUnit.BITS_PER_SEC))
         assertEquals("1.5M", formatter.formatBytesCompact((1.5 * 1024 * 1024).toLong()))
-        assertEquals("124" to "KB", formatter.formatIconParts(124L * 1024L, SpeedUnit.BYTES_PER_SEC))
+        assertEquals("124" to "KB/s", formatter.formatIconParts(124L * 1024L, SpeedUnit.BYTES_PER_SEC))
+        assertEquals("1.0" to "MB/s", formatter.formatIconParts(1000L * 1024L, SpeedUnit.BYTES_PER_SEC))
+        assertEquals("1.5" to "MB/s", formatter.formatIconParts((1.5 * 1024 * 1024).toLong(), SpeedUnit.BYTES_PER_SEC))
+        assertEquals("1.0" to "GB/s", formatter.formatIconParts(1000L * 1024L * 1024L, SpeedUnit.BYTES_PER_SEC))
+        assertEquals("124" to "Kb/s", formatter.formatIconParts(124L * 125L, SpeedUnit.BITS_PER_SEC))
+        assertEquals("0.98 MB", formatter.formatBytes(1000L * 1024L, DataDisplayUnit.AUTO))
+        assertEquals("0.98 GB", formatter.formatBytes(1000L * 1024L * 1024L, DataDisplayUnit.AUTO))
+        assertEquals("1.00 MB/s", formatter.formatSpeed(1024L * 1024L, SpeedUnit.BYTES_PER_SEC, DataDisplayUnit.AUTO))
+        assertEquals("1.0M", formatter.formatBytesCompact(1000L * 1024L, DataDisplayUnit.AUTO))
     }
 
     @Test
@@ -145,6 +279,19 @@ class DomainUseCasesTest {
         assertEquals("0" to "KB/s", formatter.formatIconParts(0L, SpeedUnit.BYTES_PER_SEC, DataDisplayUnit.KB))
         assertEquals("0.5" to "MB/s", formatter.formatIconParts(512L * 1024L, SpeedUnit.BYTES_PER_SEC, DataDisplayUnit.MB))
         assertEquals("4.2" to "Mbps", formatter.formatIconParts(512L * 1024L, SpeedUnit.BITS_PER_SEC, DataDisplayUnit.MB))
+        assertEquals("1.00" to "KB/s", formatter.formatSpeedParts(1024L, SpeedUnit.BYTES_PER_SEC))
+        assertEquals("8.19" to "Kbps", formatter.formatSpeedParts(1024L, SpeedUnit.BITS_PER_SEC))
+        assertEquals("0" to "B/s", formatter.formatSpeedParts(0L, SpeedUnit.BYTES_PER_SEC))
+        assertEquals("10.0" to "KB", formatter.formatBytesParts(10L * 1024L, DataDisplayUnit.KB))
+    }
+
+    @Test
+    fun formatPlaytime_formatsCompactTabularDurations() {
+        val dur = FormatDurationUseCase()
+        assertEquals("0h 00m", dur.formatPlaytime(-500L))
+        assertEquals("0h 01m", dur.formatPlaytime(65_000L))
+        assertEquals("1h 23m", dur.formatPlaytime(((1 * 3600 + 23 * 60 + 45) * 1000L)))
+        assertEquals("40h 12m", dur.formatPlaytime(((40 * 3600 + 12 * 60 + 30) * 1000L)))
     }
 
     @Test
@@ -152,13 +299,13 @@ class DomainUseCasesTest {
         val output = csv.buildCsv(
             listOf(
                 DailyTraffic(epochDay = 10L, mobileRxBytes = 100L, wifiRxBytes = 200L),
-                DailyTraffic(epochDay = 12L, mobileRxBytes = 300L, wifiRxBytes = 400L)
+                DailyTraffic(epochDay = 12L, mobileRxBytes = 300L, wifiRxBytes = 400L, hotspotRxBytes = 500L)
             )
         )
         val lines = output.trim().lines()
         assertEquals(3, lines.size)
-        assertTrue(lines[0].startsWith("date,mobile_rx_bytes"))
-        assertTrue(lines[1].contains(",300,0,300,400,0,400,700"))
+        assertTrue(lines[0].contains("hotspot_rx_bytes"))
+        assertTrue(lines[1].contains(",300,0,300,400,0,400,500,0,500,1200"))
     }
 
     @Test

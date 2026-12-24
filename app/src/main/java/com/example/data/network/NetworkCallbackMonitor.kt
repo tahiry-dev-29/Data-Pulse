@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 data class ActiveNetworkInfo(
     val kind: NetworkKind = NetworkKind.NONE,
     val ssid: String? = null,
-    val networkId: String? = null
+    val networkId: String? = null,
+    val isVpnActive: Boolean = false
 )
 
 /**
@@ -82,7 +83,8 @@ class NetworkCallbackMonitor(context: Context) {
         }
         val ssid = if (kind == NetworkKind.WIFI) extractSsid(caps) else null
         val networkId = if (kind != NetworkKind.NONE) network.networkHandle.toString() else null
-        return ActiveNetworkInfo(kind = kind, ssid = ssid, networkId = networkId)
+        val isVpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        return ActiveNetworkInfo(kind = kind, ssid = ssid, networkId = networkId, isVpnActive = isVpn)
     }
 
     @Suppress("DEPRECATION")

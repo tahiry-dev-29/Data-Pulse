@@ -50,6 +50,18 @@ class SettingsRepositoryImpl(
             mutable[KEY_EXCLUDED_SSIDS] = updated.excludedWifiSsids
             mutable[KEY_HISTORY_RANGE] = updated.historyRange.name
             mutable[KEY_SESSION_RESET_POLICY] = updated.sessionResetPolicy.name
+            mutable[KEY_REFRESH_INTERVAL_MS] = updated.refreshIntervalMs.coerceIn(
+                UserSettings.MIN_REFRESH_INTERVAL_MS,
+                UserSettings.MAX_REFRESH_INTERVAL_MS
+            )
+        }
+    }
+
+    override suspend fun addPlaytimeDelta(deltaMs: Long) {
+        if (deltaMs <= 0L) return
+        context.dataPulseDataStore.edit { mutable ->
+            val current = (mutable[KEY_TOTAL_PLAYTIME_MS] ?: 0L).coerceAtLeast(0L)
+            mutable[KEY_TOTAL_PLAYTIME_MS] = current + deltaMs
         }
     }
 
@@ -90,7 +102,10 @@ class SettingsRepositoryImpl(
                 SessionResetPolicy.valueOf(
                     this[KEY_SESSION_RESET_POLICY] ?: SessionResetPolicy.NETWORK_CHANGE.name
                 )
-            }.getOrDefault(SessionResetPolicy.NETWORK_CHANGE)
+            }.getOrDefault(SessionResetPolicy.NETWORK_CHANGE),
+            refreshIntervalMs = (this[KEY_REFRESH_INTERVAL_MS] ?: UserSettings.DEFAULT_REFRESH_INTERVAL_MS)
+                .coerceIn(UserSettings.MIN_REFRESH_INTERVAL_MS, UserSettings.MAX_REFRESH_INTERVAL_MS),
+            totalPlaytimeMs = (this[KEY_TOTAL_PLAYTIME_MS] ?: 0L).coerceAtLeast(0L)
         )
     }
 
@@ -108,5 +123,7 @@ class SettingsRepositoryImpl(
         private val KEY_EXCLUDED_SSIDS = stringSetPreferencesKey("excluded_ssids")
         private val KEY_HISTORY_RANGE = stringPreferencesKey("history_range")
         private val KEY_SESSION_RESET_POLICY = stringPreferencesKey("session_reset_policy")
+        private val KEY_REFRESH_INTERVAL_MS = longPreferencesKey("refresh_interval_ms")
+        private val KEY_TOTAL_PLAYTIME_MS = longPreferencesKey("total_playtime_ms")
     }
 }

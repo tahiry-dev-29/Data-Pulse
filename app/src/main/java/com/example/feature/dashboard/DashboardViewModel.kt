@@ -10,6 +10,7 @@ import com.example.domain.model.HistoryRange
 import com.example.domain.model.LiveMonitorState
 import com.example.domain.model.UserSettings
 import com.example.domain.repository.Clock
+import com.example.domain.repository.HotspotInspector
 import com.example.domain.repository.SettingsRepository
 import com.example.domain.repository.TrafficRepository
 import com.example.domain.usecase.ExportCsvUseCase
@@ -21,9 +22,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class DashboardUiState(
     val live: LiveMonitorState = LiveMonitorState(),
@@ -38,6 +42,7 @@ class DashboardViewModel(
     private val trafficRepository: TrafficRepository,
     private val settingsRepository: SettingsRepository,
     private val monitorCoordinator: SpeedMonitorCoordinator,
+    private val hotspotInspector: HotspotInspector,
     private val rollupStats: RollupStatsUseCase,
     private val logicalDay: LogicalDayUseCase,
     private val exportCsv: ExportCsvUseCase,
@@ -47,7 +52,9 @@ class DashboardViewModel(
 
     val uiState: StateFlow<DashboardUiState> = combine(
         trafficRepository.observeAllDaily(),
-        settingsRepository.settings,
+        settingsRepository.settings
+            .map { it.copy(totalPlaytimeMs = 0L) }
+            .distinctUntilChanged(),
         monitorCoordinator.state
     ) { persisted, settings, live ->
         val today = logicalDay.epochDayFor(clock.currentTimeMillis(), settings.startingHourOfDay)
@@ -79,6 +86,21 @@ class DashboardViewModel(
         initialValue = DashboardUiState()
     )
 
+    fun refreshHotspotState() {
+        viewModelScope.launch {
+            val activeTraffic = monitorCoordinator.state.value.hotspotTotalSpeedBps > 0L
+            val snapshot = withContext(Dispatchers.Default) {
+                hotspotInspector.inspect(activeTrafficDetected = activeTraffic)
+            }
+            monitorCoordinator.update {
+                it.copy(
+                    isHotspotActive = snapshot.isHotspotActive,
+                    hasUsageAccessPermission = snapshot.hasUsageAccessPermission
+                )
+            }
+        }
+    }
+
     fun setHistoryRange(range: HistoryRange) {
         viewModelScope.launch {
             settingsRepository.updateSettings { it.copy(historyRange = range) }
@@ -94,6 +116,7 @@ class DashboardViewModel(
                 trafficRepository = container.trafficRepository,
                 settingsRepository = container.settingsRepository,
                 monitorCoordinator = container.monitorCoordinator,
+                hotspotInspector = container.hotspotInspector,
                 rollupStats = container.rollupStatsUseCase,
                 logicalDay = container.logicalDayUseCase,
                 exportCsv = container.exportCsvUseCase,

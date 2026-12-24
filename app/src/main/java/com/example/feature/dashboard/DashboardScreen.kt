@@ -1,7 +1,6 @@
 package com.example.feature.dashboard
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +46,7 @@ fun DashboardScreen(
     onStartService: () -> Unit,
     onOpenSettings: () -> Unit,
     onClearSession: () -> Unit,
-    onConfirmClearStats: (clearSession: Boolean, clearMobile: Boolean, clearWifi: Boolean) -> Unit,
+    onConfirmClearStats: (clearSession: Boolean, clearMobile: Boolean, clearWifi: Boolean, clearHotspot: Boolean) -> Unit,
     onExportCsv: () -> Unit,
     onStopAndExit: () -> Unit,
     onExitWindow: () -> Unit,
@@ -110,16 +109,20 @@ fun DashboardScreen(
                                 LiveSpeedHeroCard(uiState = uiState, formatter = formatter)
                                 SummaryGrid(uiState = uiState, formatter = formatter)
                             }
-                            HistoryTableCard(
-                                rows = uiState.displayedRows,
-                                todayEpochDay = uiState.todayEpochDay,
-                                summary = uiState.summary,
-                                selectedRange = uiState.settings.historyRange,
-                                displayUnit = uiState.settings.dataDisplayUnit,
-                                formatter = formatter,
-                                onSelectRange = onSelectRange,
-                                modifier = Modifier.weight(1.1f)
-                            )
+                            Column(
+                                modifier = Modifier.weight(1.1f),
+                                verticalArrangement = Arrangement.spacedBy(20.dp)
+                            ) {
+                                HistoryTableCard(
+                                    rows = uiState.displayedRows,
+                                    todayEpochDay = uiState.todayEpochDay,
+                                    summary = uiState.summary,
+                                    selectedRange = uiState.settings.historyRange,
+                                    displayUnit = uiState.settings.dataDisplayUnit,
+                                    formatter = formatter,
+                                    onSelectRange = onSelectRange
+                                )
+                            }
                         }
                     }
                 } else {
@@ -148,9 +151,9 @@ fun DashboardScreen(
     if (showResetDialog) {
         ResetStatsDialog(
             onDismiss = { showResetDialog = false },
-            onConfirm = { clearSession, clearMobile, clearWifi ->
+            onConfirm = { clearSession, clearMobile, clearWifi, clearHotspot ->
                 showResetDialog = false
-                onConfirmClearStats(clearSession, clearMobile, clearWifi)
+                onConfirmClearStats(clearSession, clearMobile, clearWifi, clearHotspot)
             }
         )
     }

@@ -10,13 +10,17 @@ data class DailyTrafficEntity(
     val mobileRxBytes: Long,
     val mobileTxBytes: Long,
     val wifiRxBytes: Long,
-    val wifiTxBytes: Long
+    val wifiTxBytes: Long,
+    val hotspotRxBytes: Long = 0L,
+    val hotspotTxBytes: Long = 0L
 ) {
     fun toDomain(): DailyTraffic = DailyTraffic(
         epochDay = epochDay,
         mobileRxBytes = mobileRxBytes,
         mobileTxBytes = mobileTxBytes,
         wifiRxBytes = wifiRxBytes,
-        wifiTxBytes = wifiTxBytes
+        wifiTxBytes = wifiTxBytes,
+        hotspotRxBytes = hotspotRxBytes,
+        hotspotTxBytes = hotspotTxBytes
     )
 }

@@ -18,16 +18,6 @@ enum class DataDisplayUnit {
     GB
 }
 
-enum class NotificationFontSize(
-    val iconValueScale: Float,
-    val iconUnitScale: Float
-) {
-    SMALL(iconValueScale = 1.06f, iconUnitScale = 1.04f),
-    NORMAL(iconValueScale = 1.22f, iconUnitScale = 1.18f),
-    LARGE(iconValueScale = 1.38f, iconUnitScale = 1.32f),
-    EXTRA_LARGE(iconValueScale = 1.54f, iconUnitScale = 1.46f)
-}
-
 enum class NotificationTapAction {
     OPEN_APP,
     QUICK_DIALOG,

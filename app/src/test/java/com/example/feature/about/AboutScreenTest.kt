@@ -1,15 +1,13 @@
 package com.example.feature.about
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.test.hasScrollAction
 import androidx.test.core.app.ApplicationProvider
 import com.example.BuildConfig
@@ -24,10 +22,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class AboutScreenTest {
 
     @get:Rule
@@ -176,5 +172,25 @@ class AboutScreenTest {
         )
         assertTrue(diag.contains("Data Pulse: 0.1.0 (Build 1)"))
         assertTrue(diag.contains("Android: 15 (API 35)"))
+    }
+
+    @Test
+    fun externalLinkLauncher_routesHttpsLinksToDefaultBrowserWhenAvailable() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowPm = org.robolectric.Shadows.shadowOf(context.packageManager)
+        val browserFilter = android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply {
+            addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+            addDataScheme("https")
+        }
+        val component = android.content.ComponentName("org.mozilla.firefox", "org.mozilla.firefox.App")
+        shadowPm.addActivityIfNotPresent(component)
+        shadowPm.addIntentFilterForActivity(component, browserFilter)
+
+        assertTrue(ExternalLinkLauncher.openUrl(context, AboutConstants.GITHUB_URL))
+        val launched = org.robolectric.Shadows.shadowOf(context as android.app.Application).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_VIEW, launched.action)
+        assertEquals(AboutConstants.GITHUB_URL, launched.dataString)
+        assertTrue(launched.categories.contains(android.content.Intent.CATEGORY_BROWSABLE))
     }
 }

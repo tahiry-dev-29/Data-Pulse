@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -38,6 +41,7 @@ fun PeriodStatCard(
     mobileLabel: String,
     wifiLabel: String,
     modifier: Modifier = Modifier,
+    hotspotLabel: String? = null,
     headerIcon: ImageVector? = null,
     headerBadge: String? = null,
     quotaProgress: Float? = null,
@@ -75,18 +79,21 @@ fun PeriodStatCard(
                         shape = RoundedCornerShape(6.dp),
                         color = if (isQuotaExceeded) MaterialTheme.colorScheme.errorContainer
                         else MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.border(
-                            1.dp,
-                            if (isQuotaExceeded) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-                            else MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(6.dp)
-                        )
+                        modifier = Modifier
+                            .widthIn(min = 42.dp)
+                            .border(
+                                1.dp,
+                                if (isQuotaExceeded) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                                else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(6.dp)
+                            )
                     ) {
                         Text(
                             text = headerBadge,
                             style = accents.mono.monoXs,
                             color = if (isQuotaExceeded) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.secondary,
+                            textAlign = TextAlign.Center,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -107,7 +114,10 @@ fun PeriodStatCard(
                     text = totalLabel,
                     style = accents.mono.monoLg,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 if (quotaProgress != null) {
@@ -138,10 +148,11 @@ fun PeriodStatCard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
@@ -155,10 +166,13 @@ fun PeriodStatCard(
                             text = mobileLabel,
                             style = accents.mono.monoXs,
                             color = MaterialTheme.colorScheme.secondary,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
@@ -172,7 +186,31 @@ fun PeriodStatCard(
                             text = wifiLabel,
                             style = accents.mono.monoXs,
                             color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (hotspotLabel != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WifiTethering,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = hotspotLabel,
+                            style = accents.mono.monoXs,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

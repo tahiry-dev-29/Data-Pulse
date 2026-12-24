@@ -10,17 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,13 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
-import com.example.core.designsystem.CircularBorderedIconButton
 import com.example.core.designsystem.LocalDataPulseAccents
 import com.example.domain.model.DataDisplayUnit
 import com.example.domain.model.NotificationTapAction
@@ -47,6 +38,7 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
+    totalPlaytimeText: String = "0h 00m",
     onBack: () -> Unit,
     onSpeedUnitChange: (SpeedUnit) -> Unit,
     onDataDisplayUnitChange: (DataDisplayUnit) -> Unit,
@@ -57,6 +49,7 @@ fun SettingsScreen(
     onOnlyConnectedChange: (Boolean) -> Unit,
     onTapActionChange: (NotificationTapAction) -> Unit,
     onSessionResetPolicyChange: (SessionResetPolicy) -> Unit,
+    onRefreshIntervalChange: (Long) -> Unit = {},
     onAutoBootChange: (Boolean) -> Unit,
     onExcludedSsidsChange: (String) -> Unit,
     onOpenAbout: () -> Unit,
@@ -81,34 +74,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CircularBorderedIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    onClick = onBack,
-                    modifier = Modifier.testTag("settings_back_button")
-                )
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-        }
+        SettingsTopBar(onBack = onBack)
 
         Box(
             modifier = Modifier
@@ -135,7 +101,6 @@ fun SettingsScreen(
                             scalePercent = settings.notificationIconScalePercent,
                             onScaleChange = onNotificationIconScaleChange
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsSwitchRow(
                             title = stringResource(R.string.settings_show_lockscreen),
                             description = stringResource(
@@ -146,7 +111,6 @@ fun SettingsScreen(
                             tag = "switch_hide_lockscreen",
                             onCheckedChange = { show -> onHideLockscreenChange(!show) }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsSwitchRow(
                             title = stringResource(R.string.settings_only_connected),
                             description = stringResource(
@@ -157,7 +121,6 @@ fun SettingsScreen(
                             tag = "switch_only_connected",
                             onCheckedChange = onOnlyConnectedChange
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsLabelRow(
                             title = stringResource(R.string.settings_tap_action),
                             valueText = tapLabel,
@@ -182,7 +145,6 @@ fun SettingsScreen(
                             selectedUnit = settings.speedUnit,
                             onSelectUnit = onSpeedUnitChange
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsSegmentedRow(
                             title = stringResource(R.string.settings_data_unit),
                             options = listOf(
@@ -195,7 +157,6 @@ fun SettingsScreen(
                             tagPrefix = "data_unit",
                             onSelect = onDataDisplayUnitChange
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsBadgeRow(
                             title = stringResource(R.string.settings_monthly_limit),
                             description = if (limitEnabled) stringResource(R.string.settings_monthly_limit_alert) else null,
@@ -205,7 +166,6 @@ fun SettingsScreen(
                             tag = "row_monthly_limit",
                             onClick = { showLimitDialog = true }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsBadgeRow(
                             title = stringResource(R.string.settings_starting_hour),
                             badgeText = String.format(Locale.US, "%02d:00", settings.startingHourOfDay),
@@ -228,6 +188,15 @@ fun SettingsScreen(
                         SessionResetPolicy.MANUAL_ONLY -> stringResource(R.string.session_reset_manual)
                     }
                     SettingsSectionCard(title = stringResource(R.string.settings_section_advanced)) {
+                        SettingsSegmentedRow(
+                            title = stringResource(R.string.settings_refresh_interval),
+                            options = UserSettings.REFRESH_INTERVAL_OPTIONS_MS.map { ms ->
+                                ms to stringResource(R.string.refresh_interval_seconds, (ms / 1000L).toInt())
+                            },
+                            selected = settings.refreshIntervalMs,
+                            tagPrefix = "refresh_interval",
+                            onSelect = onRefreshIntervalChange
+                        )
                         SettingsLabelRow(
                             title = stringResource(R.string.settings_session_reset),
                             valueText = sessionResetLabel,
@@ -235,7 +204,6 @@ fun SettingsScreen(
                             tag = "row_session_reset",
                             onClick = { showSessionResetDialog = true }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsLabelRow(
                             title = stringResource(R.string.settings_excluded_ssids),
                             valueText = ssidValue,
@@ -244,7 +212,6 @@ fun SettingsScreen(
                             tag = "row_excluded_ssids",
                             onClick = { showSsidDialog = true }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsLabelRow(
                             title = stringResource(R.string.settings_battery_opt),
                             valueText = stringResource(
@@ -260,12 +227,23 @@ fun SettingsScreen(
                                 }
                             }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsSwitchRow(
                             title = stringResource(R.string.settings_auto_boot),
                             checked = settings.autoStartOnBoot,
                             tag = "switch_auto_boot",
                             onCheckedChange = onAutoBootChange
+                        )
+                    }
+                }
+
+                item(key = "playtime") {
+                    SettingsSectionCard(title = stringResource(R.string.settings_section_playtime)) {
+                        SettingsBadgeRow(
+                            title = stringResource(R.string.settings_total_playtime),
+                            badgeText = totalPlaytimeText,
+                            badgeColor = MaterialTheme.colorScheme.primary,
+                            badgeMinWidth = 88.dp,
+                            tag = "row_total_playtime"
                         )
                     }
                 }

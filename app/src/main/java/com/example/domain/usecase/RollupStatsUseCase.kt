@@ -38,46 +38,56 @@ class RollupStatsUseCase(
 
         var todayMobile = 0L
         var todayWifi = 0L
+        var todayHotspot = 0L
         var weekMobile = 0L
         var weekWifi = 0L
+        var weekHotspot = 0L
         var last7Mobile = 0L
         var last7Wifi = 0L
+        var last7Hotspot = 0L
         var last30Mobile = 0L
         var last30Wifi = 0L
+        var last30Hotspot = 0L
         var monthMobile = 0L
         var monthWifi = 0L
+        var monthHotspot = 0L
 
         for (day in records) {
             val d = day.epochDay
             if (d == todayEpochDay) {
                 todayMobile += day.mobileBytes
                 todayWifi += day.wifiBytes
+                todayHotspot += day.hotspotBytes
             }
             if (d in weekStart..todayEpochDay) {
                 weekMobile += day.mobileBytes
                 weekWifi += day.wifiBytes
+                weekHotspot += day.hotspotBytes
             }
             if (d in last7Start..todayEpochDay) {
                 last7Mobile += day.mobileBytes
                 last7Wifi += day.wifiBytes
+                last7Hotspot += day.hotspotBytes
             }
             if (d in last30Start..todayEpochDay) {
                 last30Mobile += day.mobileBytes
                 last30Wifi += day.wifiBytes
+                last30Hotspot += day.hotspotBytes
             }
             if (d in monthStart..todayEpochDay) {
                 monthMobile += day.mobileBytes
                 monthWifi += day.wifiBytes
+                monthHotspot += day.hotspotBytes
             }
         }
 
         return DashboardSummary(
             session = session,
-            today = TrafficPeriodTotals(todayMobile, todayWifi),
-            thisWeek = TrafficPeriodTotals(weekMobile, weekWifi),
-            last7Days = TrafficPeriodTotals(last7Mobile, last7Wifi),
-            last30Days = TrafficPeriodTotals(last30Mobile, last30Wifi),
-            thisMonth = TrafficPeriodTotals(monthMobile, monthWifi),
+            today = TrafficPeriodTotals(todayMobile, todayWifi, todayHotspot),
+            thisWeek = TrafficPeriodTotals(weekMobile, weekWifi, weekHotspot),
+            last7Days = TrafficPeriodTotals(last7Mobile, last7Wifi, last7Hotspot),
+            last30Days = TrafficPeriodTotals(last30Mobile, last30Wifi, last30Hotspot),
+            thisMonth = TrafficPeriodTotals(monthMobile, monthWifi, monthHotspot),
             monthlyMobileLimitBytes = monthlyLimitBytes
         )
     }

@@ -49,7 +49,6 @@ fun HistoryTableCard(
     onSelectRange: (HistoryRange) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accents = LocalDataPulseAccents.current
     val tableShape = RoundedCornerShape(16.dp)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -92,28 +91,39 @@ fun HistoryTableCard(
                         text = stringResource(R.string.col_date).uppercase(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1.45f)
+                        modifier = Modifier.weight(1.25f)
                     )
                     Text(
                         text = stringResource(R.string.col_mobile).uppercase(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.weight(0.95f)
+                        maxLines = 1,
+                        modifier = Modifier.weight(0.85f)
                     )
                     Text(
                         text = stringResource(R.string.col_wifi).uppercase(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.weight(0.95f)
+                        maxLines = 1,
+                        modifier = Modifier.weight(0.85f)
+                    )
+                    Text(
+                        text = stringResource(R.string.col_hotspot).uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        modifier = Modifier.weight(0.85f)
                     )
                     Text(
                         text = stringResource(R.string.col_total).uppercase(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.weight(0.95f)
+                        maxLines = 1,
+                        modifier = Modifier.weight(0.85f)
                     )
                 }
                 HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -128,6 +138,7 @@ fun HistoryTableCard(
                             else DateLabelFormatter.formatShortDate(row.epochDay),
                             mobileLabel = formatter.formatBytesCompact(row.mobileBytes, displayUnit),
                             wifiLabel = formatter.formatBytesCompact(row.wifiBytes, displayUnit),
+                            hotspotLabel = formatter.formatBytesCompact(row.hotspotBytes, displayUnit),
                             totalLabel = formatter.formatBytesCompact(row.totalBytes, displayUnit),
                             isToday = isToday,
                             isFooter = false
@@ -148,41 +159,26 @@ fun HistoryTableCard(
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
-                    HistoryDataRow(
-                        dateLabel = stringResource(R.string.summary_this_week),
-                        mobileLabel = formatter.formatBytesCompact(summary.thisWeek.mobileBytes, displayUnit),
-                        wifiLabel = formatter.formatBytesCompact(summary.thisWeek.wifiBytes, displayUnit),
-                        totalLabel = formatter.formatBytesCompact(summary.thisWeek.totalBytes, displayUnit),
-                        isToday = false,
-                        isFooter = true
+                    val footerRows = listOf(
+                        stringResource(R.string.summary_this_week) to summary.thisWeek,
+                        stringResource(R.string.summary_last_7) to summary.last7Days,
+                        stringResource(R.string.summary_last_30) to summary.last30Days,
+                        stringResource(R.string.summary_this_month) to summary.thisMonth
                     )
-                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    HistoryDataRow(
-                        dateLabel = stringResource(R.string.summary_last_7),
-                        mobileLabel = formatter.formatBytesCompact(summary.last7Days.mobileBytes, displayUnit),
-                        wifiLabel = formatter.formatBytesCompact(summary.last7Days.wifiBytes, displayUnit),
-                        totalLabel = formatter.formatBytesCompact(summary.last7Days.totalBytes, displayUnit),
-                        isToday = false,
-                        isFooter = true
-                    )
-                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    HistoryDataRow(
-                        dateLabel = stringResource(R.string.summary_last_30),
-                        mobileLabel = formatter.formatBytesCompact(summary.last30Days.mobileBytes, displayUnit),
-                        wifiLabel = formatter.formatBytesCompact(summary.last30Days.wifiBytes, displayUnit),
-                        totalLabel = formatter.formatBytesCompact(summary.last30Days.totalBytes, displayUnit),
-                        isToday = false,
-                        isFooter = true
-                    )
-                    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    HistoryDataRow(
-                        dateLabel = stringResource(R.string.summary_this_month),
-                        mobileLabel = formatter.formatBytesCompact(summary.thisMonth.mobileBytes, displayUnit),
-                        wifiLabel = formatter.formatBytesCompact(summary.thisMonth.wifiBytes, displayUnit),
-                        totalLabel = formatter.formatBytesCompact(summary.thisMonth.totalBytes, displayUnit),
-                        isToday = false,
-                        isFooter = true
-                    )
+                    footerRows.forEachIndexed { idx, (label, totals) ->
+                        HistoryDataRow(
+                            dateLabel = label,
+                            mobileLabel = formatter.formatBytesCompact(totals.mobileBytes, displayUnit),
+                            wifiLabel = formatter.formatBytesCompact(totals.wifiBytes, displayUnit),
+                            hotspotLabel = formatter.formatBytesCompact(totals.hotspotBytes, displayUnit),
+                            totalLabel = formatter.formatBytesCompact(totals.totalBytes, displayUnit),
+                            isToday = false,
+                            isFooter = true
+                        )
+                        if (idx < footerRows.lastIndex) {
+                            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
                 }
             }
         }
@@ -258,6 +254,7 @@ private fun HistoryDataRow(
     dateLabel: String,
     mobileLabel: String,
     wifiLabel: String,
+    hotspotLabel: String,
     totalLabel: String,
     isToday: Boolean,
     isFooter: Boolean
@@ -278,7 +275,7 @@ private fun HistoryDataRow(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1.45f)
+            modifier = Modifier.weight(1.25f)
         )
         Text(
             text = mobileLabel,
@@ -287,8 +284,9 @@ private fun HistoryDataRow(
             else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.95f)
+            modifier = Modifier.weight(0.85f)
         )
         Text(
             text = wifiLabel,
@@ -297,8 +295,20 @@ private fun HistoryDataRow(
             else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.95f)
+            modifier = Modifier.weight(0.85f)
+        )
+        Text(
+            text = hotspotLabel,
+            style = accents.mono.monoSm,
+            color = if (isFooter) MaterialTheme.colorScheme.tertiary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.85f)
         )
         Text(
             text = totalLabel,
@@ -306,8 +316,9 @@ private fun HistoryDataRow(
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.95f)
+            modifier = Modifier.weight(0.85f)
         )
     }
 }

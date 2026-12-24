@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.designsystem.DataPulseTheme
 import com.example.feature.about.AboutScreen
@@ -70,6 +75,27 @@ class MainActivity : ComponentActivity() {
 
                 val dashboardState by dashboardVm.uiState.collectAsStateWithLifecycle()
                 val settings by settingsVm.settings.collectAsStateWithLifecycle()
+                val totalPlaytimeMs by settingsVm.totalPlaytimeMs.collectAsStateWithLifecycle()
+                val playtimeTracker = remember { (application as DataPulseApp).container.playtimeTracker }
+                val lifecycleOwner = LocalLifecycleOwner.current
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> {
+                                dashboardVm.refreshHotspotState()
+                                playtimeTracker.onForegroundStarted()
+                            }
+                            Lifecycle.Event.ON_PAUSE -> playtimeTracker.onForegroundStoppedAsync()
+                            else -> Unit
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        playtimeTracker.onForegroundStoppedAsync()
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
 
                 val notifPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
@@ -141,12 +167,13 @@ class MainActivity : ComponentActivity() {
                                     SpeedMonitorService.sendAction(this, SpeedMonitorService.ACTION_CLEAR_SESSION)
                                     scope.launch { snackbarHostState.showSnackbar(getString(R.string.toast_session_cleared)) }
                                 },
-                                onConfirmClearStats = { clearSession, clearMobile, clearWifi ->
+                                onConfirmClearStats = { clearSession, clearMobile, clearWifi, clearHotspot ->
                                     SpeedMonitorService.sendResetStats(
                                         context = this,
                                         clearSession = clearSession,
                                         clearMobile = clearMobile,
-                                        clearWifi = clearWifi
+                                        clearWifi = clearWifi,
+                                        clearHotspot = clearHotspot
                                     )
                                     scope.launch { snackbarHostState.showSnackbar(getString(R.string.toast_stats_cleared)) }
                                 },
@@ -160,6 +187,7 @@ class MainActivity : ComponentActivity() {
                             )
                             AppScreen.SETTINGS -> SettingsScreen(
                                 settings = settings,
+                                totalPlaytimeText = settingsVm.formatDuration.formatPlaytime(totalPlaytimeMs),
                                 onBack = { currentScreen = AppScreen.DASHBOARD },
                                 onSpeedUnitChange = settingsVm::setSpeedUnit,
                                 onDataDisplayUnitChange = settingsVm::setDataDisplayUnit,
@@ -170,6 +198,7 @@ class MainActivity : ComponentActivity() {
                                 onOnlyConnectedChange = settingsVm::setShowOnlyWhenConnected,
                                 onTapActionChange = settingsVm::setTapAction,
                                 onSessionResetPolicyChange = settingsVm::setSessionResetPolicy,
+                                onRefreshIntervalChange = settingsVm::setRefreshIntervalMs,
                                 onAutoBootChange = settingsVm::setAutoStartOnBoot,
                                 onExcludedSsidsChange = settingsVm::setExcludedSsidsFromCsv,
                                 onOpenAbout = { currentScreen = AppScreen.ABOUT }

@@ -36,12 +36,13 @@ import com.example.R
 @Composable
 fun ResetStatsDialog(
     onDismiss: () -> Unit,
-    onConfirm: (clearSession: Boolean, clearMobile: Boolean, clearWifi: Boolean) -> Unit
+    onConfirm: (clearSession: Boolean, clearMobile: Boolean, clearWifi: Boolean, clearHotspot: Boolean) -> Unit
 ) {
     var clearSession by remember { mutableStateOf(true) }
     var clearMobile by remember { mutableStateOf(true) }
     var clearWifi by remember { mutableStateOf(true) }
-    val anySelected = clearSession || clearMobile || clearWifi
+    var clearHotspot by remember { mutableStateOf(true) }
+    val anySelected = clearSession || clearMobile || clearWifi || clearHotspot
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -86,6 +87,12 @@ fun ResetStatsDialog(
                         tag = "reset_checkbox_wifi",
                         onToggle = { clearWifi = !clearWifi }
                     )
+                    ResetCheckboxRow(
+                        label = stringResource(R.string.reset_option_hotspot),
+                        checked = clearHotspot,
+                        tag = "reset_checkbox_hotspot",
+                        onToggle = { clearHotspot = !clearHotspot }
+                    )
                 }
 
                 Row(
@@ -107,7 +114,7 @@ fun ResetStatsDialog(
                         Text(stringResource(R.string.dialog_cancel), style = MaterialTheme.typography.labelLarge)
                     }
                     Button(
-                        onClick = { onConfirm(clearSession, clearMobile, clearWifi) },
+                        onClick = { onConfirm(clearSession, clearMobile, clearWifi, clearHotspot) },
                         enabled = anySelected,
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(

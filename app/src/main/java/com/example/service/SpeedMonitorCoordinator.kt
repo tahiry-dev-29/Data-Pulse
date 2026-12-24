@@ -41,7 +41,12 @@ class SpeedMonitorCoordinator {
         }
     }
 
-    fun clearPendingSelective(clearMobile: Boolean, clearWifi: Boolean, newEpochDay: Long) {
+    fun clearPendingSelective(
+        clearMobile: Boolean,
+        clearWifi: Boolean,
+        clearHotspot: Boolean = false,
+        newEpochDay: Long
+    ) {
         _state.update { current ->
             val p = current.pendingFlush
             val updated = DailyTraffic(
@@ -49,7 +54,9 @@ class SpeedMonitorCoordinator {
                 mobileRxBytes = if (clearMobile) 0L else p.mobileRxBytes,
                 mobileTxBytes = if (clearMobile) 0L else p.mobileTxBytes,
                 wifiRxBytes = if (clearWifi) 0L else p.wifiRxBytes,
-                wifiTxBytes = if (clearWifi) 0L else p.wifiTxBytes
+                wifiTxBytes = if (clearWifi) 0L else p.wifiTxBytes,
+                hotspotRxBytes = if (clearHotspot) 0L else p.hotspotRxBytes,
+                hotspotTxBytes = if (clearHotspot) 0L else p.hotspotTxBytes
             )
             current.copy(pendingFlush = updated)
         }
@@ -61,6 +68,8 @@ class SpeedMonitorCoordinator {
                 status = MonitorStatus.STOPPED,
                 downBytesPerSec = 0L,
                 upBytesPerSec = 0L,
+                hotspotDownBytesPerSec = 0L,
+                hotspotUpBytesPerSec = 0L,
                 pendingFlush = DailyTraffic(epochDay = 0L)
             )
         }

@@ -108,7 +108,7 @@ Key architectural invariants documented in [`.agents/rules/ARCHI.md`](.agents/ru
 ### Prerequisites
 
 - Android Studio (latest stable compatible with AGP `9.1.1`) or command-line Android SDK with API 37
-- JDK 17 (matches CI configuration; bytecode targets Java 11)
+- JDK 21 (matches CI configuration; bytecode targets Java 11)
 - Python 3 (for the architecture verification script)
 
 ### Build & Run

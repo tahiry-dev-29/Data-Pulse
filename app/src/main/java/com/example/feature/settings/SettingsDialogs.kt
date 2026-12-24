@@ -138,7 +138,7 @@ fun StartingHourDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf(0, 4, 6, 8, 12).forEach { hour ->
+            listOf(0, 4, 6, 12).forEach { hour ->
                 FilterChip(
                     selected = selectedHour == hour,
                     onClick = { selectedHour = hour },

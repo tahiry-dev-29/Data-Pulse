@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -71,11 +72,15 @@ fun DashboardHeader(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val statusIcon = when {
-        live.status == MonitorStatus.STOPPED || live.networkKind == NetworkKind.NONE -> Icons.Rounded.WifiOff
+        live.status == MonitorStatus.STOPPED || (live.networkKind == NetworkKind.NONE && !live.isHotspotActive) ->
+            Icons.Rounded.WifiOff
+        live.isHotspotActive -> Icons.Rounded.WifiTethering
         live.networkKind == NetworkKind.MOBILE -> Icons.Rounded.SignalCellularAlt
         else -> Icons.Rounded.Wifi
     }
     val statusTint = when {
+        live.status == MonitorStatus.RUNNING && live.isHotspotActive && !live.isSsidExcluded ->
+            MaterialTheme.colorScheme.tertiary
         live.status == MonitorStatus.RUNNING && live.networkKind == NetworkKind.WIFI && !live.isSsidExcluded ->
             MaterialTheme.colorScheme.primary
         live.status == MonitorStatus.RUNNING && live.networkKind == NetworkKind.MOBILE ->
@@ -88,6 +93,14 @@ fun DashboardHeader(
         live.status == MonitorStatus.STOPPED -> stringResource(R.string.status_service_stopped)
         live.status == MonitorStatus.PAUSED -> stringResource(R.string.status_service_paused)
         live.isSsidExcluded -> stringResource(R.string.status_wifi_excluded)
+        live.isHotspotActive -> {
+            val base = when (live.networkKind) {
+                NetworkKind.MOBILE -> "${stringResource(R.string.network_hotspot)} · ${stringResource(R.string.network_mobile)}"
+                NetworkKind.WIFI -> "${stringResource(R.string.network_hotspot)} · ${live.currentSsid ?: stringResource(R.string.network_wifi)}"
+                NetworkKind.NONE -> stringResource(R.string.network_hotspot)
+            }
+            "$base · ${stringResource(R.string.status_service_active)}"
+        }
         live.networkKind == NetworkKind.NONE -> stringResource(R.string.status_offline)
         live.networkKind == NetworkKind.WIFI -> {
             val ssid = live.currentSsid ?: stringResource(R.string.network_wifi)

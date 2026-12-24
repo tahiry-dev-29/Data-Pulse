@@ -1,12 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="dp_teal_primary">#FF005C55</color>
-    <color name="dp_teal_dark">#FF00453F</color>
-    <color name="dp_amber_accent">#FF904D00</color>
-    <color name="dp_slate_ink">#FF0B1C30</color>
     <color name="dp_background">#FFF8F9FF</color>
-    <color name="dp_surface">#FFFFFFFF</color>
-    <color name="white">#FFFFFFFF</color>
     <color name="notif_text_primary">#FF0B1C30</color>
     <color name="notif_text_secondary">#FF3E4947</color>
 </resources>

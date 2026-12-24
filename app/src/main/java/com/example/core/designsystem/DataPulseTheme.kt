@@ -41,6 +41,14 @@ val SplineSansMonoFontFamily = FontFamily(
 
 @Immutable
 data class DataPulseMonoStyles(
+    val monoDisplay: TextStyle = TextStyle(
+        fontFamily = SplineSansMonoFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum"
+    ),
     val monoLg: TextStyle = TextStyle(
         fontFamily = SplineSansMonoFontFamily,
         fontWeight = FontWeight.SemiBold,
@@ -77,14 +85,7 @@ data class DataPulseMonoStyles(
 
 @Immutable
 data class DataPulseAccents(
-    val downloadTeal: Color = Color(0xFF005C55),
-    val downloadTint: Color = Color(0xFFE5EEFF),
-    val uploadAmber: Color = Color(0xFF904D00),
-    val uploadTint: Color = Color(0xFFEFF4FF),
     val success: Color = Color(0xFF15803D),
-    val warning: Color = Color(0xFFAE5F05),
-    val border: Color = Color(0xFFBDC9C6),
-    val dividerSubtle: Color = Color(0xFFD9E5E2),
     val mono: DataPulseMonoStyles = DataPulseMonoStyles()
 )
 

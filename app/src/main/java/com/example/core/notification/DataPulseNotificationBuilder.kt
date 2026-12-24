@@ -23,7 +23,7 @@ import com.example.domain.usecase.FormatSpeedUseCase
  * Builds DataPulse's persistent 2-line custom RemoteViews notification:
  * Line 1: Down: <down rate>     Up: <up rate>
  * Line 2: [Bolt icon] <session>   [Mobile icon] <today mobile>   [Wi-Fi icon] <today wifi>
- * Status-bar icon: Download speed only, adapted to the selected unit and scaled by NotificationFontSize.
+ * Status-bar icon: Download speed only, adapted to the selected unit and scaled by notificationIconScalePercent.
  */
 class DataPulseNotificationBuilder(
     private val context: Context,
@@ -75,14 +75,19 @@ class DataPulseNotificationBuilder(
         val sessionValue = formatter.formatBytes(summary.session.totalBytes, settings.dataDisplayUnit)
         val sessionLine = context.getString(R.string.notif_session_line, sessionValue)
         val todayMobile = formatter.formatBytes(summary.today.mobileBytes, settings.dataDisplayUnit)
-        val todayWifi = formatter.formatBytes(summary.today.wifiBytes, settings.dataDisplayUnit)
+        val showHotspotSlot = live.isHotspotActive
+        val todaySecondary = formatter.formatBytes(
+            if (showHotspotSlot) summary.today.hotspotBytes else summary.today.wifiBytes,
+            settings.dataDisplayUnit
+        )
 
         val remoteViews = buildRemoteViews(
             downLine = downLine,
             upLine = upLine,
             sessionValue = sessionValue,
             todayMobile = todayMobile,
-            todayWifi = todayWifi
+            todaySecondary = todaySecondary,
+            useHotspotIcon = showHotspotSlot
         )
 
         val visibility = if (settings.hideLockscreenNotification) {
@@ -107,7 +112,7 @@ class DataPulseNotificationBuilder(
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(iconRenderer.render(iconValue, iconUnit, settings.notificationIconScalePercent))
             .setContentTitle(speedLine)
-            .setContentText("$sessionLine  •  $todayMobile  •  $todayWifi")
+            .setContentText("$sessionLine  •  $todayMobile  •  $todaySecondary")
             .setCustomContentView(remoteViews)
             .setCustomBigContentView(remoteViews)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
@@ -130,7 +135,8 @@ class DataPulseNotificationBuilder(
         upLine: String?,
         sessionValue: String,
         todayMobile: String,
-        todayWifi: String
+        todaySecondary: String,
+        useHotspotIcon: Boolean
     ): RemoteViews = RemoteViews(context.packageName, R.layout.notification_datapulse).apply {
         setTextViewText(R.id.notif_down_text, downLine)
         if (upLine != null) {
@@ -141,7 +147,11 @@ class DataPulseNotificationBuilder(
         }
         setTextViewText(R.id.notif_session_text, sessionValue)
         setTextViewText(R.id.notif_mobile_text, todayMobile)
-        setTextViewText(R.id.notif_wifi_text, todayWifi)
+        setImageViewResource(
+            R.id.notif_wifi_icon,
+            if (useHotspotIcon) R.drawable.ic_notif_hotspot else R.drawable.ic_notif_wifi
+        )
+        setTextViewText(R.id.notif_wifi_text, todaySecondary)
     }
 
     fun release() {
@@ -151,6 +161,34 @@ class DataPulseNotificationBuilder(
     companion object {
         const val CHANNEL_ID = "datapulse_speed_monitor"
         const val NOTIFICATION_ID = 1001
+
+        fun buildDiffKey(
+            live: LiveMonitorState,
+            todayMobileBytes: Long,
+            todayWifiBytes: Long,
+            todayHotspotBytes: Long,
+            settings: UserSettings
+        ): String = listOf(
+            live.status,
+            live.isSsidExcluded,
+            live.isHotspotActive,
+            live.downBytesPerSec,
+            live.upBytesPerSec,
+            live.session.totalBytes,
+            todayMobileBytes,
+            todayWifiBytes,
+            todayHotspotBytes,
+            settings.speedUnit,
+            settings.dataDisplayUnit,
+            settings.notificationIconScalePercent,
+            settings.hideLockscreenNotification,
+            settings.showOnlyWhenConnected,
+            settings.startingHourOfDay,
+            settings.monthlyLimitMb,
+            settings.excludedWifiSsids,
+            settings.tapAction,
+            live.networkKind
+        ).joinToString("|")
 
         fun createTapPendingIntent(
             context: Context,

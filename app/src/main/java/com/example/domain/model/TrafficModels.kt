@@ -8,7 +8,11 @@ data class TrafficCounters(
     val totalTxBytes: Long,
     val mobileRxBytes: Long,
     val mobileTxBytes: Long,
-    val elapsedRealtimeMs: Long
+    val elapsedRealtimeMs: Long,
+    val hotspotRxBytes: Long = 0L,
+    val hotspotTxBytes: Long = 0L,
+    val hasHotspotCounters: Boolean = false,
+    val isHotspotActive: Boolean = false
 )
 
 /**
@@ -20,15 +24,22 @@ data class TrafficDelta(
     val mobileRxDelta: Long,
     val mobileTxDelta: Long,
     val wifiRxDelta: Long,
-    val wifiTxDelta: Long
+    val wifiTxDelta: Long,
+    val hotspotRxDelta: Long = 0L,
+    val hotspotTxDelta: Long = 0L,
+    val hotspotDownBytesPerSec: Long = 0L,
+    val hotspotUpBytesPerSec: Long = 0L
 ) {
     val totalSpeedBps: Long get() = downBytesPerSec + upBytesPerSec
-    val totalDeltaBytes: Long get() = mobileRxDelta + mobileTxDelta + wifiRxDelta + wifiTxDelta
+    val hotspotTotalSpeedBps: Long get() = hotspotDownBytesPerSec + hotspotUpBytesPerSec
+    val totalDeltaBytes: Long get() =
+        mobileRxDelta + mobileTxDelta + wifiRxDelta + wifiTxDelta + hotspotRxDelta + hotspotTxDelta
     val mobileDeltaBytes: Long get() = mobileRxDelta + mobileTxDelta
     val wifiDeltaBytes: Long get() = wifiRxDelta + wifiTxDelta
+    val hotspotDeltaBytes: Long get() = hotspotRxDelta + hotspotTxDelta
 
     companion object {
-        val ZERO = TrafficDelta(0L, 0L, 0L, 0L, 0L, 0L)
+        val ZERO = TrafficDelta(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
     }
 }
 
@@ -40,18 +51,23 @@ data class DailyTraffic(
     val mobileRxBytes: Long = 0L,
     val mobileTxBytes: Long = 0L,
     val wifiRxBytes: Long = 0L,
-    val wifiTxBytes: Long = 0L
+    val wifiTxBytes: Long = 0L,
+    val hotspotRxBytes: Long = 0L,
+    val hotspotTxBytes: Long = 0L
 ) {
     val mobileBytes: Long get() = mobileRxBytes + mobileTxBytes
     val wifiBytes: Long get() = wifiRxBytes + wifiTxBytes
-    val totalBytes: Long get() = mobileBytes + wifiBytes
+    val hotspotBytes: Long get() = hotspotRxBytes + hotspotTxBytes
+    val totalBytes: Long get() = mobileBytes + wifiBytes + hotspotBytes
 
     operator fun plus(other: DailyTraffic): DailyTraffic = DailyTraffic(
         epochDay = epochDay,
         mobileRxBytes = mobileRxBytes + other.mobileRxBytes,
         mobileTxBytes = mobileTxBytes + other.mobileTxBytes,
         wifiRxBytes = wifiRxBytes + other.wifiRxBytes,
-        wifiTxBytes = wifiTxBytes + other.wifiTxBytes
+        wifiTxBytes = wifiTxBytes + other.wifiTxBytes,
+        hotspotRxBytes = hotspotRxBytes + other.hotspotRxBytes,
+        hotspotTxBytes = hotspotTxBytes + other.hotspotTxBytes
     )
 }
 
@@ -64,24 +80,21 @@ data class SessionStats(
     val txBytes: Long = 0L,
     val startedAtMs: Long = 0L,
     val mobileBytes: Long = if (networkKind == NetworkKind.MOBILE) rxBytes + txBytes else 0L,
-    val wifiBytes: Long = if (networkKind == NetworkKind.WIFI) rxBytes + txBytes else 0L
+    val wifiBytes: Long = if (networkKind == NetworkKind.WIFI) rxBytes + txBytes else 0L,
+    val hotspotBytes: Long = 0L
 ) {
     val totalBytes: Long get() = rxBytes + txBytes
 }
 
 data class TrafficPeriodTotals(
     val mobileBytes: Long = 0L,
-    val wifiBytes: Long = 0L
+    val wifiBytes: Long = 0L,
+    val hotspotBytes: Long = 0L
 ) {
-    val totalBytes: Long get() = mobileBytes + wifiBytes
-
-    operator fun plus(other: TrafficPeriodTotals): TrafficPeriodTotals = TrafficPeriodTotals(
-        mobileBytes = mobileBytes + other.mobileBytes,
-        wifiBytes = wifiBytes + other.wifiBytes
-    )
+    val totalBytes: Long get() = mobileBytes + wifiBytes + hotspotBytes
 
     companion object {
-        val ZERO = TrafficPeriodTotals(0L, 0L)
+        val ZERO = TrafficPeriodTotals(0L, 0L, 0L)
     }
 }
 
@@ -94,12 +107,15 @@ data class DashboardSummary(
     val thisMonth: TrafficPeriodTotals = TrafficPeriodTotals.ZERO,
     val monthlyMobileLimitBytes: Long = 0L
 ) {
+    // Carrier cellular quota includes device mobile usage plus mobile-backed hotspot sharing.
+    private val cellularMonthBytes: Long get() = thisMonth.mobileBytes + thisMonth.hotspotBytes
+
     val quotaProgress: Float?
         get() = if (monthlyMobileLimitBytes <= 0L) null
-        else (thisMonth.mobileBytes.toFloat() / monthlyMobileLimitBytes.toFloat()).coerceIn(0f, 1f)
+        else (cellularMonthBytes.toFloat() / monthlyMobileLimitBytes.toFloat()).coerceIn(0f, 1f)
 
     val isQuotaExceeded: Boolean
-        get() = monthlyMobileLimitBytes > 0L && thisMonth.mobileBytes >= monthlyMobileLimitBytes
+        get() = monthlyMobileLimitBytes > 0L && cellularMonthBytes >= monthlyMobileLimitBytes
 }
 
 data class UserSettings(
@@ -114,7 +130,9 @@ data class UserSettings(
     val autoStartOnBoot: Boolean = true,
     val excludedWifiSsids: Set<String> = emptySet(),
     val historyRange: HistoryRange = HistoryRange.DAYS_30,
-    val sessionResetPolicy: SessionResetPolicy = SessionResetPolicy.NETWORK_CHANGE
+    val sessionResetPolicy: SessionResetPolicy = SessionResetPolicy.NETWORK_CHANGE,
+    val refreshIntervalMs: Long = DEFAULT_REFRESH_INTERVAL_MS,
+    val totalPlaytimeMs: Long = 0L
 ) {
     val monthlyLimitBytes: Long get() = monthlyLimitMb.coerceAtLeast(0L) * 1024L * 1024L
 
@@ -123,6 +141,10 @@ data class UserSettings(
         const val MAX_ICON_SCALE_PERCENT = 200
         const val DEFAULT_ICON_SCALE_PERCENT = 80
         const val ICON_SCALE_STEP_PERCENT = 5
+        const val MIN_REFRESH_INTERVAL_MS = 1_000L
+        const val MAX_REFRESH_INTERVAL_MS = 5_000L
+        const val DEFAULT_REFRESH_INTERVAL_MS = 2_000L
+        val REFRESH_INTERVAL_OPTIONS_MS = listOf(1_000L, 2_000L, 3_000L, 5_000L)
     }
 }
 
@@ -133,9 +155,15 @@ data class LiveMonitorState(
     val isSsidExcluded: Boolean = false,
     val downBytesPerSec: Long = 0L,
     val upBytesPerSec: Long = 0L,
+    val isHotspotActive: Boolean = false,
+    val hasUsageAccessPermission: Boolean = false,
+    val hotspotDownBytesPerSec: Long = 0L,
+    val hotspotUpBytesPerSec: Long = 0L,
     val session: SessionStats = SessionStats(),
     val pendingFlush: DailyTraffic = DailyTraffic(epochDay = 0L),
     val speedHistory: List<Long> = emptyList()
 ) {
     val totalSpeedBps: Long get() = downBytesPerSec + upBytesPerSec
+    val hotspotTotalSpeedBps: Long get() = hotspotDownBytesPerSec + hotspotUpBytesPerSec
 }
+

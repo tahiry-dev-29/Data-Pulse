@@ -17,14 +17,27 @@ interface TrafficRepository {
     fun observeAllDaily(): Flow<List<DailyTraffic>>
     suspend fun addTrafficDelta(delta: DailyTraffic)
     suspend fun clearAll()
-    suspend fun clearSelective(clearMobile: Boolean, clearWifi: Boolean)
+    suspend fun clearSelective(clearMobile: Boolean, clearWifi: Boolean, clearHotspot: Boolean = false)
 }
 
 interface SettingsRepository {
     val settings: Flow<UserSettings>
     suspend fun updateSettings(transform: (UserSettings) -> UserSettings)
+    suspend fun addPlaytimeDelta(deltaMs: Long) {}
 }
 
 interface TrafficStatsSource {
     fun readCounters(): TrafficCounters?
 }
+
+data class HotspotInspectionSnapshot(
+    val isHotspotActive: Boolean = false,
+    val hasUsageAccessPermission: Boolean = false
+)
+
+interface HotspotInspector {
+    fun hasUsageAccessPermission(): Boolean
+    fun isHotspotEnabled(): Boolean
+    fun inspect(activeTrafficDetected: Boolean = false): HotspotInspectionSnapshot
+}
+
